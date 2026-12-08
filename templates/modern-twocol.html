@@ -1,0 +1,1642 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>个人简历 - Sept-find-job</title>
+  <style>
+    :root {
+      --accent: #0f766e;
+      --accent-soft: #eef4fa;
+      --accent-border: #c9d9ea;
+      --ink: #1f2937;
+      --ink-muted: #4b5563;
+      --ink-light: #6b7280;
+      --border: #e5e7eb;
+      --paper-bg: #ffffff;
+      --canvas-bg: #eef1f6;
+      --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --font-serif: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", Georgia, serif;
+      --resume-font-size: 13.5px;
+      --resume-line-height: 1.55;
+      --section-gap: 14px;
+      --item-gap: 10px;
+      --page-pad-y: 12mm;
+      --page-pad-x: 14mm;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--canvas-bg);
+      color: var(--ink);
+      font-family: var(--font-sans);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ==================== 顶部悬浮工具栏（打印自动隐藏） ==================== */
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid #dbe2ea;
+      box-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
+      padding: 10px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px 14px;
+      font-size: 13px;
+      color: #1e293b;
+    }
+
+    .toolbar-brand {
+      font-weight: 700;
+      font-size: 14px;
+      color: var(--accent);
+      letter-spacing: 0.3px;
+      margin-right: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .toolbar-group {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding-right: 12px;
+      border-right: 1px solid #e2e8f0;
+    }
+
+    .toolbar-group:last-child {
+      border-right: none;
+      padding-right: 0;
+      margin-left: auto;
+    }
+
+    .toolbar-label {
+      color: #64748b;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .btn, .select-input {
+      appearance: none;
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #1e293b;
+      border-radius: 6px;
+      padding: 5px 10px;
+      font-size: 12.5px;
+      font-family: inherit;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      line-height: 1.4;
+    }
+
+    .btn:hover, .select-input:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .btn.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    .btn.primary:hover {
+      filter: brightness(1.08);
+      color: #ffffff;
+    }
+
+    .btn.subtle {
+      background: #f8fafc;
+    }
+
+    .swatch-list {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .swatch {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      border: 2px solid transparent;
+      cursor: pointer;
+      padding: 0;
+      transition: transform 0.15s ease;
+    }
+
+    .swatch:hover {
+      transform: scale(1.12);
+    }
+
+    .swatch.active {
+      border-color: #0f172a;
+      box-shadow: 0 0 0 2px #ffffff inset;
+    }
+
+    .color-picker {
+      width: 22px;
+      height: 22px;
+      border: none;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+    }
+
+    .toggle-check {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      font-size: 12.5px;
+      user-select: none;
+    }
+
+    .density-slider {
+      width: 84px;
+      accent-color: var(--accent);
+      cursor: pointer;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #f1f5f9;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .status-pill.good {
+      background: #ecfdf5;
+      color: #065f46;
+    }
+
+    .status-pill.warn {
+      background: #fffbeb;
+      color: #92400e;
+    }
+
+    .edit-hint-bar {
+      max-width: 210mm;
+      margin: 14px auto 0;
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      font-size: 12px;
+      color: #475569;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+
+    /* ==================== A4 画布与分页虚线标尺 ==================== */
+    .workspace {
+      padding: 16px 20px 64px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .sheet-stage {
+      position: relative;
+      width: 210mm;
+      margin-top: 12px;
+    }
+
+    .sheet {
+      position: relative;
+      width: 210mm;
+      min-height: 297mm;
+      background: var(--paper-bg);
+      box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+      padding: var(--page-pad-y) var(--page-pad-x);
+      font-size: var(--resume-font-size);
+      line-height: var(--resume-line-height);
+      color: var(--ink);
+      overflow-wrap: break-word;
+      word-break: break-word;
+    }
+
+    .page-guides {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 20;
+    }
+
+    .page-break-line {
+      position: absolute;
+      left: -18px;
+      right: -18px;
+      border-top: 1.5px dashed #ef4444;
+      display: flex;
+      justify-content: flex-end;
+      align-items: center;
+    }
+
+    .page-break-tag {
+      transform: translateY(-50%);
+      background: #fef2f2;
+      color: #b91c1c;
+      border: 1px solid #fecaca;
+      border-radius: 999px;
+      padding: 1px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+    }
+
+    /* ==================== 通用排版基础 ==================== */
+    [contenteditable="true"] {
+      outline: none;
+      border-radius: 3px;
+      transition: background 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    [contenteditable="true"]:hover {
+      background: rgba(31, 78, 121, 0.04);
+    }
+
+    [contenteditable="true"]:focus {
+      background: rgba(31, 78, 121, 0.07);
+      box-shadow: 0 0 0 1.5px var(--accent-border);
+    }
+
+    .placeholder-token {
+      background: #fef3c7;
+      color: #92400e;
+      padding: 0 4px;
+      border-radius: 3px;
+      font-weight: 600;
+    }
+
+    .resume-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+      margin-bottom: var(--section-gap);
+    }
+
+    .header-main {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .resume-name {
+      margin: 0;
+      font-size: 1.85em;
+      font-weight: 700;
+      line-height: 1.45;
+      color: #111827;
+      letter-spacing: 0.5px;
+    }
+
+    .resume-role {
+      margin: 4px 0 0;
+      font-size: 1.08em;
+      font-weight: 600;
+      color: var(--accent);
+    }
+
+    .resume-tagline {
+      margin: 4px 0 0;
+      font-size: max(13px, 0.96em);
+      color: var(--ink-muted);
+    }
+
+    .contact-row {
+      margin-top: 8px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 14px;
+      font-size: max(13px, 0.94em);
+      color: var(--ink-muted);
+    }
+
+    .contact-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .contact-label {
+      color: var(--ink-light);
+      font-weight: 500;
+    }
+
+    .photo-box {
+      width: 26mm;
+      height: 34mm;
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      flex-shrink: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      color: #94a3b8;
+      font-size: 11px;
+      text-align: center;
+      padding: 4px;
+    }
+
+    .photo-box img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .photo-box.hidden {
+      display: none;
+    }
+
+    .resume-section {
+      margin-bottom: var(--section-gap);
+    }
+
+    .resume-section:last-child {
+      margin-bottom: 0;
+    }
+
+    .section-title {
+      margin: 0 0 8px;
+      font-size: 1.08em;
+      font-weight: 700;
+      color: var(--accent);
+      letter-spacing: 0.4px;
+      break-after: avoid;
+      page-break-after: avoid;
+    }
+
+    .summary-list, .bullet-list {
+      margin: 0;
+      padding-left: 1.25em;
+    }
+
+    .summary-list li, .bullet-list li {
+      margin-bottom: 4px;
+      position: relative;
+    }
+
+    .summary-list li:last-child, .bullet-list li:last-child {
+      margin-bottom: 0;
+    }
+
+    .entry-card {
+      margin-bottom: var(--item-gap);
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .entry-card:last-child {
+      margin-bottom: 0;
+    }
+
+    .entry-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 3px;
+    }
+
+    .entry-primary {
+      font-weight: 700;
+      color: #111827;
+      font-size: 1.02em;
+    }
+
+    .entry-secondary {
+      font-weight: 600;
+      color: var(--accent);
+      margin-left: 8px;
+      font-size: 0.96em;
+    }
+
+    .entry-meta {
+      font-size: max(13px, 0.94em);
+      color: var(--ink-light);
+      white-space: nowrap;
+      margin-left: auto;
+    }
+
+    .entry-summary {
+      margin: 2px 0 4px;
+      color: var(--ink-muted);
+      font-size: max(13px, 0.96em);
+    }
+
+    .skill-group {
+      margin-bottom: 6px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .skill-group:last-child {
+      margin-bottom: 0;
+    }
+
+    .skill-group-name {
+      font-weight: 700;
+      color: #111827;
+      margin-right: 6px;
+    }
+
+    .skill-tags {
+      display: inline;
+      color: var(--ink);
+    }
+
+    .bullet-actions {
+      display: inline-flex;
+      gap: 3px;
+      margin-left: 6px;
+      opacity: 0;
+      transition: opacity 0.15s ease;
+      vertical-align: middle;
+    }
+
+    li:hover > .bullet-actions,
+    .entry-card:hover .item-add-btn {
+      opacity: 1;
+    }
+
+    .mini-btn {
+      border: 1px solid #cbd5e1;
+      background: #ffffff;
+      color: #475569;
+      border-radius: 4px;
+      font-size: 11px;
+      line-height: 1;
+      padding: 2px 5px;
+      cursor: pointer;
+    }
+
+    .mini-btn:hover {
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .item-add-btn {
+      opacity: 0;
+      margin-top: 4px;
+      transition: opacity 0.15s ease;
+    }
+
+    /* ==================== 风格 1：classic 经典通用单栏 ==================== */
+    .sheet[data-template="classic"] .resume-header {
+      padding-bottom: 10px;
+      border-bottom: 2px solid var(--accent);
+    }
+
+    .sheet[data-template="classic"] .section-title {
+      padding-bottom: 4px;
+      border-bottom: 1px solid var(--accent-border);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sheet[data-template="classic"] .section-title::before {
+      content: "";
+      display: inline-block;
+      width: 4px;
+      height: 1.05em;
+      border-radius: 2px;
+      background: var(--accent);
+    }
+
+    .sheet[data-template="classic"] .resume-body {
+      display: block;
+    }
+
+    /* ==================== 风格 2：executive 商务稳重型 ==================== */
+    .sheet[data-template="executive"] .resume-header {
+      background: var(--accent);
+      color: #ffffff;
+      padding: 14px 18px;
+      border-radius: 4px;
+      margin-bottom: calc(var(--section-gap) + 2px);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .sheet[data-template="executive"] .resume-name {
+      color: #ffffff;
+      font-family: var(--font-serif);
+      letter-spacing: 1.5px;
+    }
+
+    .sheet[data-template="executive"] .resume-role {
+      color: rgba(255, 255, 255, 0.92);
+      font-weight: 500;
+    }
+
+    .sheet[data-template="executive"] .resume-tagline,
+    .sheet[data-template="executive"] .contact-row,
+    .sheet[data-template="executive"] .contact-label {
+      color: rgba(255, 255, 255, 0.86);
+    }
+
+    .sheet[data-template="executive"] .photo-box {
+      border-color: rgba(255, 255, 255, 0.45);
+      background: rgba(255, 255, 255, 0.12);
+      color: rgba(255, 255, 255, 0.85);
+    }
+
+    .sheet[data-template="executive"] .section-title {
+      background: var(--accent-soft);
+      border-left: 3.5px solid var(--accent);
+      padding: 4px 10px;
+      border-radius: 0 3px 3px 0;
+      font-family: var(--font-serif);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .sheet[data-template="executive"] .resume-body {
+      display: block;
+    }
+
+    /* ==================== 风格 3：modern 现代轻双栏 ==================== */
+    .sheet[data-template="modern"] .resume-header {
+      padding-bottom: 12px;
+      border-bottom: 1.5px solid var(--border);
+    }
+
+    .sheet[data-template="modern"] .resume-body {
+      display: grid;
+      grid-template-columns: 31% 1fr;
+      gap: 18px;
+      align-items: start;
+    }
+
+    .sheet[data-template="modern"] .col-sidebar {
+      background: var(--accent-soft);
+      border-radius: 6px;
+      padding: 12px 12px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .sheet[data-template="modern"] .col-main {
+      min-width: 0;
+    }
+
+    .sheet[data-template="modern"] .section-title {
+      text-transform: uppercase;
+      font-size: 1.02em;
+      padding-bottom: 4px;
+      border-bottom: 1.5px solid var(--accent);
+      display: inline-block;
+      min-width: 56px;
+    }
+
+    .sheet[data-template="modern"] .col-sidebar .entry-head {
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .sheet[data-template="modern"] .col-sidebar .entry-meta {
+      margin-left: 0;
+    }
+
+    .sheet[data-template="modern"] .skill-pill {
+      display: inline-block;
+      background: #ffffff;
+      border: 1px solid var(--accent-border);
+      color: var(--ink);
+      border-radius: 4px;
+      padding: 1px 6px;
+      margin: 2px 4px 2px 0;
+      font-size: max(13px, 0.94em);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .toast {
+      position: fixed;
+      right: 20px;
+      bottom: 20px;
+      z-index: 2000;
+      background: #0f172a;
+      color: #ffffff;
+      padding: 10px 16px;
+      border-radius: 8px;
+      font-size: 13px;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.22);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: all 0.2s ease;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    /* ==================== 严格 A4 打印规则 ==================== */
+    @page {
+      size: A4 portrait;
+      margin: 12mm 14mm;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+
+      .toolbar,
+      .edit-hint-bar,
+      .page-guides,
+      .bullet-actions,
+      .item-add-btn,
+      .toast,
+      #photo-input {
+        display: none !important;
+      }
+
+      .workspace {
+        padding: 0 !important;
+        margin: 0 !important;
+        display: block !important;
+      }
+
+      .sheet-stage {
+        width: auto !important;
+        margin: 0 !important;
+      }
+
+      .sheet {
+        width: auto !important;
+        min-height: auto !important;
+        padding: 0 !important;
+        margin: 0 !important;
+        box-shadow: none !important;
+      }
+
+      [contenteditable="true"]:hover,
+      [contenteditable="true"]:focus {
+        background: transparent !important;
+        box-shadow: none !important;
+      }
+
+      .placeholder-token {
+        background: transparent !important;
+        color: inherit !important;
+        padding: 0 !important;
+      }
+
+      .section-title {
+        break-after: avoid !important;
+        page-break-after: avoid !important;
+      }
+
+      .entry-card,
+      .skill-group {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- 顶部悬浮工具栏：打印/另存 PDF 时自动隐藏 -->
+  <header class="toolbar" aria-label="简历排版与导出工具栏">
+    <div class="toolbar-brand">Sept-find-job 简历工作台</div>
+
+    <div class="toolbar-group">
+      <span class="toolbar-label">模板</span>
+      <select id="template-select" class="select-input" title="切换简历风格模板">
+        <option value="classic">经典通用单栏</option>
+        <option value="executive">商务稳重型</option>
+        <option value="modern">现代轻双栏</option>
+      </select>
+    </div>
+
+    <div class="toolbar-group">
+      <span class="toolbar-label">主题色</span>
+      <div class="swatch-list" id="swatch-list">
+        <button class="swatch" data-color="#1f4e79" style="background:#1f4e79" title="深海蓝"></button>
+        <button class="swatch" data-color="#1e293b" style="background:#1e293b" title="黛青灰"></button>
+        <button class="swatch" data-color="#0f766e" style="background:#0f766e" title="青黛翠"></button>
+        <button class="swatch" data-color="#7c2d12" style="background:#7c2d12" title="沉稳棕红"></button>
+        <button class="swatch" data-color="#4338ca" style="background:#4338ca" title="靛蓝紫"></button>
+        <button class="swatch" data-color="#374151" style="background:#374151" title="暖炭黑"></button>
+      </div>
+      <input type="color" id="custom-color" class="color-picker" value="#0f766e" title="自定义主题色">
+    </div>
+
+    <div class="toolbar-group">
+      <label class="toggle-check">
+        <input type="checkbox" id="photo-toggle">
+        <span>证件照</span>
+      </label>
+    </div>
+
+    <div class="toolbar-group">
+      <span class="toolbar-label">松紧度</span>
+      <input type="range" id="density-range" class="density-slider" min="0" max="100" value="50" title="调节字号、行高与段距（锁死可读性底线 ≥13px / 行高 ≥1.45）">
+      <button type="button" class="btn subtle" id="auto-fit-btn" title="0.75~1.15页自动匀满1页，超出自动均衡排布2页">一键匀称排版</button>
+    </div>
+
+    <div class="toolbar-group">
+      <span id="page-status" class="status-pill">测算中...</span>
+    </div>
+
+    <div class="toolbar-group">
+      <button type="button" class="btn subtle" id="reset-btn" title="清除浏览器本地暂存，恢复文件内嵌数据">重置</button>
+      <button type="button" class="btn" id="export-html-btn" title="导出更新后的单文件 HTML（支持覆盖本地原文件以供 AI 续改）">导出 HTML 文件</button>
+      <button type="button" class="btn primary" id="print-pdf-btn" title="调用浏览器打印并另存为 A4 PDF">导出 PDF / 打印</button>
+    </div>
+  </header>
+
+  <div class="edit-hint-bar">
+    <span>提示：点击简历中任意文字即可直接编辑（已自动暂存浏览器防误关）；点击「导出 HTML 覆写」可把手动修改同步回本地文件，支持 AI 续改。</span>
+    <span id="save-state">已同步</span>
+  </div>
+
+  <main class="workspace">
+    <div class="sheet-stage" id="sheet-stage">
+      <article class="sheet" id="resume-sheet" data-template="modern"></article>
+      <div class="page-guides" id="page-guides" aria-hidden="true"></div>
+    </div>
+  </main>
+
+  <input type="file" id="photo-input" accept="image/*" style="display:none">
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <!-- 结构化简历数据（数据与样式分离，支持导出覆写与 AI 双向同步） -->
+  <script id="resume-data" type="application/json">
+{
+  "meta": {
+    "template": "modern",
+    "accentColor": "#0f766e",
+    "showPhoto": false,
+    "density": 50,
+    "fontSizePx": 13.5,
+    "lineHeight": 1.55,
+    "sectionGapPx": 14,
+    "itemGapPx": 10,
+    "pagePaddingYmm": 12,
+    "pagePaddingXmm": 14,
+    "docTitle": "林致远 - 产品经理简历"
+  },
+  "profile": {
+    "name": "林致远",
+    "targetRole": "高级产品经理（B端 SaaS / 数据产品）",
+    "tagline": "5年企业服务产品规划与商业化落地经验 · 擅长复杂业务抽象与跨团队协同交付",
+    "photo": "",
+    "contacts": [
+      { "label": "手机", "value": "138-0000-0000" },
+      { "label": "邮箱", "value": "linzhiyuan@example.com" },
+      { "label": "城市", "value": "上海" },
+      { "label": "经验", "value": "5年工作经验" }
+    ],
+    "links": [
+      { "label": "作品集", "value": "portfolio.example.com" }
+    ]
+  },
+  "summary": [
+    "深耕企业级 SaaS 与数据分析领域 5 年，主导过 2 款核心产品从 0 到 1 商业化上线，服务中大型企业客户 [待补充具体数据] 家。",
+    "具备扎实的需求拆解、原型设计与 SQL 数据洞察能力，善于在研发资源受限下通过优先级排序保障关键里程碑交付。"
+  ],
+  "sections": [
+    {
+      "id": "work",
+      "title": "工作经历",
+      "type": "timeline",
+      "placement": "main",
+      "items": [
+        {
+          "organization": "星辰云科信息技术有限公司",
+          "role": "高级产品经理",
+          "period": "2022.04 - 至今",
+          "location": "上海",
+          "summary": "负责企业经营看板与权限中台两条产品线规划、迭代及大客户交付支持。",
+          "highlights": [
+            "重构多维报表配置流程，将客户自定义看板搭建耗时从平均 2 小时缩短至 20 分钟内。",
+            "主导大客户专属权限矩阵与审计日志方案，助力年度大客续费率提升至 [待补充具体数据]。",
+            "建立产品需求评审与版本复盘机制，推动跨部门需求交付准时率提升 18%。"
+          ]
+        },
+        {
+          "organization": "明远数字科技有限公司",
+          "role": "产品经理",
+          "period": "2020.07 - 2022.03",
+          "location": "杭州",
+          "summary": "负责客户运营工作台与自动化触达工具的功能设计与数据分析。",
+          "highlights": [
+            "从 0 到 1 搭建企业微信侧边栏话术与客户标签体系，上线 3 个月内覆盖活跃坐席 4,200+。",
+            "基于漏斗埋点优化新手引导路径，使首周关键功能激活率提升 14%。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "projects",
+      "title": "核心项目与业绩",
+      "type": "timeline",
+      "placement": "main",
+      "items": [
+        {
+          "organization": "多租户智能报表平台 2.0 重构",
+          "role": "项目负责人",
+          "period": "2023.06 - 2024.02",
+          "location": "",
+          "summary": "针对原有报表扩展性不足、交付定制成本高的问题，主导标准化组件库升级。",
+          "highlights": [
+            "梳理 12 类高频行业指标模板，将标准客户实施交付周期从 4 周压缩至 1.5 周。",
+            "协同研发引入字段级权限与导出脱敏策略，顺利通过 3 家头部客户信息安全审计。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "education",
+      "title": "教育背景",
+      "type": "education",
+      "placement": "sidebar",
+      "items": [
+        {
+          "school": "华东理工大学",
+          "degree": "本科",
+          "major": "信息管理与信息系统",
+          "period": "2016.09 - 2020.06",
+          "details": "GPA 3.6 / 4.0 · 校级二等奖学金"
+        }
+      ]
+    },
+    {
+      "id": "skills",
+      "title": "专业技能与证书",
+      "type": "skills",
+      "placement": "sidebar",
+      "groups": [
+        { "name": "产品工具", "items": ["Axure", "Figma", "XMind", "Jira", "Notion"] },
+        { "name": "数据分析", "items": ["SQL", "Tableau", "Excel 数据透视", "埋点体系设计"] },
+        { "name": "语言与证书", "items": ["英语 CET-6", "PMP 项目管理认证"] }
+      ]
+    }
+  ]
+}
+  </script>
+
+  <script>
+    (function () {
+      "use strict";
+
+      // 严格可读性底线常量（中文正文不低于 9.5pt / 13px，行高不低于 1.45）
+      var MIN_FONT_PX = 13.0;
+      var MAX_FONT_PX = 14.8;
+      var MIN_LINE_HEIGHT = 1.45;
+      var MAX_LINE_HEIGHT = 1.72;
+      var A4_HEIGHT_MM = 297;
+      var PRINT_MARGIN_Y_MM = 12;
+      var PRINT_CONTENT_HEIGHT_MM = A4_HEIGHT_MM - PRINT_MARGIN_Y_MM * 2; // 273mm
+      var MM_TO_PX = 96 / 25.4;
+
+      var initialRaw = document.getElementById("resume-data").textContent.trim();
+      var initialData = JSON.parse(initialRaw);
+
+      function simpleHash(str) {
+        var h = 2166136261;
+        for (var i = 0; i < str.length; i++) {
+          h ^= str.charCodeAt(i);
+          h = Math.imul(h, 16777619);
+        }
+        return (h >>> 0).toString(16);
+      }
+
+      function getStorageKey(data) {
+        var id = (data.meta && (data.meta.resumeId || data.meta.docTitle)) || (data.profile && data.profile.name) || "default";
+        return "sept_find_job_resume_v2::" + id;
+      }
+
+      var baseHash = simpleHash(initialRaw);
+      var storageKey = getStorageKey(initialData);
+      var state = loadState();
+
+      function deepClone(obj) {
+        return JSON.parse(JSON.stringify(obj));
+      }
+
+      function loadState() {
+        try {
+          var saved = localStorage.getItem(storageKey);
+          if (saved) {
+            var parsed = JSON.parse(saved);
+            if (parsed && parsed.baseHash === baseHash && parsed.data && parsed.data.profile && Array.isArray(parsed.data.sections)) {
+              return parsed.data;
+            }
+          }
+        } catch (e) {}
+        return deepClone(initialData);
+      }
+
+      function persistLocal() {
+        try {
+          localStorage.setItem(storageKey, JSON.stringify({ baseHash: baseHash, data: state }));
+          var saveEl = document.getElementById("save-state");
+          if (saveEl) {
+            var now = new Date();
+            var hh = String(now.getHours()).padStart(2, "0");
+            var mm = String(now.getMinutes()).padStart(2, "0");
+            var ss = String(now.getSeconds()).padStart(2, "0");
+            saveEl.textContent = "已自动暂存 " + hh + ":" + mm + ":" + ss;
+          }
+        } catch (e) {}
+      }
+
+      function sanitizeHexColor(val) {
+        var s = String(val || "").trim();
+        return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(s) ? s : "#1f4e79";
+      }
+
+      function isSafePhotoDataUrl(val) {
+        return typeof val === "string" && /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(val.trim());
+      }
+
+      function showToast(msg) {
+        var el = document.getElementById("toast");
+        if (!el) return;
+        el.textContent = msg;
+        el.classList.add("show");
+        clearTimeout(showToast._timer);
+        showToast._timer = setTimeout(function () {
+          el.classList.remove("show");
+        }, 2600);
+      }
+
+      function hexToRgb(hex) {
+        var clean = String(hex || "#1f4e79").replace("#", "").trim();
+        if (clean.length === 3) {
+          clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
+        }
+        var num = parseInt(clean, 16);
+        if (isNaN(num)) return { r: 31, g: 78, b: 121 };
+        return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+      }
+
+      function applyThemeAndLayout() {
+        var meta = state.meta || (state.meta = {});
+        var template = meta.template || "classic";
+        var accent = sanitizeHexColor(meta.accentColor);
+        meta.accentColor = accent;
+        var rgb = hexToRgb(accent);
+        var fontSizePx = Math.max(MIN_FONT_PX, Math.min(MAX_FONT_PX, Number(meta.fontSizePx || 13.5)));
+        var lineHeight = Math.max(MIN_LINE_HEIGHT, Math.min(MAX_LINE_HEIGHT, Number(meta.lineHeight || 1.55)));
+        var sectionGapPx = Math.max(8, Math.min(22, Number(meta.sectionGapPx || 14)));
+        var itemGapPx = Math.max(6, Math.min(16, Number(meta.itemGapPx || 10)));
+        var padY = Math.max(9, Math.min(18, Number(meta.pagePaddingYmm || 12)));
+        var padX = Math.max(10, Math.min(18, Number(meta.pagePaddingXmm || 14)));
+
+        meta.fontSizePx = Number(fontSizePx.toFixed(2));
+        meta.lineHeight = Number(lineHeight.toFixed(2));
+        meta.sectionGapPx = Math.round(sectionGapPx);
+        meta.itemGapPx = Math.round(itemGapPx);
+        meta.pagePaddingYmm = Number(padY.toFixed(1));
+        meta.pagePaddingXmm = Number(padX.toFixed(1));
+
+        var root = document.documentElement;
+        root.style.setProperty("--accent", accent);
+        root.style.setProperty("--accent-soft", "rgba(" + rgb.r + "," + rgb.g + "," + rgb.b + ",0.08)");
+        root.style.setProperty("--accent-border", "rgba(" + rgb.r + "," + rgb.g + "," + rgb.b + ",0.28)");
+        root.style.setProperty("--resume-font-size", meta.fontSizePx + "px");
+        root.style.setProperty("--resume-line-height", String(meta.lineHeight));
+        root.style.setProperty("--section-gap", meta.sectionGapPx + "px");
+        root.style.setProperty("--item-gap", meta.itemGapPx + "px");
+        root.style.setProperty("--page-pad-y", meta.pagePaddingYmm + "mm");
+        root.style.setProperty("--page-pad-x", meta.pagePaddingXmm + "mm");
+
+        var sheet = document.getElementById("resume-sheet");
+        sheet.setAttribute("data-template", template);
+
+        if (meta.docTitle) {
+          document.title = meta.docTitle;
+        }
+
+        // 同步工具栏控件状态
+        document.getElementById("template-select").value = template;
+        document.getElementById("custom-color").value = accent;
+        document.getElementById("photo-toggle").checked = Boolean(meta.showPhoto);
+        document.getElementById("density-range").value = String(meta.density != null ? meta.density : 50);
+
+        var swatches = document.querySelectorAll(".swatch");
+        for (var i = 0; i < swatches.length; i++) {
+          swatches[i].classList.toggle("active", swatches[i].dataset.color.toLowerCase() === accent.toLowerCase());
+        }
+      }
+
+      function formatEditableHtml(text) {
+        var safe = String(text == null ? "" : text)
+          .replace(/&/g, "&amp;")
+          .replace(/</g, "&lt;")
+          .replace(/>/g, "&gt;");
+        return safe.replace(/(\[待补充[^\]]*\])/g, '<span class="placeholder-token">$1</span>');
+      }
+
+      function setByPath(obj, path, value) {
+        var parts = path.split(".");
+        var cur = obj;
+        for (var i = 0; i < parts.length - 1; i++) {
+          var key = parts[i];
+          if (!(key in cur)) return;
+          cur = cur[key];
+        }
+        cur[parts[parts.length - 1]] = value;
+      }
+
+      function makeEditable(tag, className, text, bindPath) {
+        var el = document.createElement(tag);
+        if (className) el.className = className;
+        el.contentEditable = "true";
+        el.spellcheck = false;
+        el.dataset.bind = bindPath;
+        var lastVal = String(text == null ? "" : text);
+        el.innerHTML = formatEditableHtml(lastVal);
+        el.addEventListener("paste", function (e) {
+          e.preventDefault();
+          var plain = (e.clipboardData || window.clipboardData).getData("text/plain") || "";
+          document.execCommand("insertText", false, plain.replace(/\r?\n/g, " "));
+        });
+        el.addEventListener("drop", function (e) {
+          e.preventDefault();
+        });
+        el.addEventListener("input", function () {
+          var nextVal = el.innerText.replace(/\r?\n/g, " ").trim();
+          if (nextVal !== lastVal) {
+            lastVal = nextVal;
+            setByPath(state, bindPath, nextVal);
+            persistLocal();
+            scheduleMeasure();
+          }
+        });
+        el.addEventListener("blur", function () {
+          var clean = el.innerText.replace(/\r?\n/g, " ").trim();
+          if (clean !== lastVal) {
+            lastVal = clean;
+            setByPath(state, bindPath, clean);
+            persistLocal();
+          }
+          el.innerHTML = formatEditableHtml(lastVal);
+          scheduleMeasure();
+        });
+        return el;
+      }
+
+      function renderSection(section, secIdx, template) {
+        var secEl = document.createElement("section");
+        secEl.className = "resume-section";
+        secEl.dataset.sectionId = section.id || ("sec-" + secIdx);
+
+        secEl.appendChild(makeEditable("h2", "section-title", section.title || "自定义模块", "sections." + secIdx + ".title"));
+
+        if (section.type === "timeline") {
+          var items = section.items || [];
+          items.forEach(function (item, itemIdx) {
+            var card = document.createElement("div");
+            card.className = "entry-card";
+
+            var head = document.createElement("div");
+            head.className = "entry-head";
+
+            var left = document.createElement("div");
+            left.appendChild(makeEditable("span", "entry-primary", item.organization || "", "sections." + secIdx + ".items." + itemIdx + ".organization"));
+            if (item.role) {
+              left.appendChild(makeEditable("span", "entry-secondary", item.role, "sections." + secIdx + ".items." + itemIdx + ".role"));
+            }
+            head.appendChild(left);
+
+            var metaText = [item.period, item.location].filter(Boolean).join(" · ");
+            if (metaText) {
+              var metaSpan = makeEditable("span", "entry-meta", item.period || "", "sections." + secIdx + ".items." + itemIdx + ".period");
+              head.appendChild(metaSpan);
+              if (item.location) {
+                var locWrap = document.createElement("span");
+                locWrap.className = "entry-meta";
+                locWrap.style.marginLeft = "6px";
+                locWrap.appendChild(makeEditable("span", "", item.location, "sections." + secIdx + ".items." + itemIdx + ".location"));
+                head.appendChild(locWrap);
+              }
+            }
+            card.appendChild(head);
+
+            if (item.summary) {
+              card.appendChild(makeEditable("p", "entry-summary", item.summary, "sections." + secIdx + ".items." + itemIdx + ".summary"));
+            }
+
+            if (Array.isArray(item.highlights) && item.highlights.length > 0) {
+              var ul = document.createElement("ul");
+              ul.className = "bullet-list";
+              item.highlights.forEach(function (hl, hlIdx) {
+                var li = document.createElement("li");
+                li.appendChild(makeEditable("span", "", hl, "sections." + secIdx + ".items." + itemIdx + ".highlights." + hlIdx));
+                var actions = document.createElement("span");
+                actions.className = "bullet-actions";
+                var delBtn = document.createElement("button");
+                delBtn.type = "button";
+                delBtn.className = "mini-btn";
+                delBtn.textContent = "×";
+                delBtn.title = "删除此条要点";
+                delBtn.addEventListener("click", function () {
+                  item.highlights.splice(hlIdx, 1);
+                  persistLocal();
+                  renderAll();
+                });
+                actions.appendChild(delBtn);
+                li.appendChild(actions);
+                ul.appendChild(li);
+              });
+              card.appendChild(ul);
+            }
+
+            var addBtn = document.createElement("button");
+            addBtn.type = "button";
+            addBtn.className = "mini-btn item-add-btn";
+            addBtn.textContent = "+ 添加要点";
+            addBtn.addEventListener("click", function () {
+              if (!Array.isArray(item.highlights)) item.highlights = [];
+              item.highlights.push("新增核心成果描述，量化结果 [待补充具体数据]。");
+              persistLocal();
+              renderAll();
+            });
+            card.appendChild(addBtn);
+
+            secEl.appendChild(card);
+          });
+        } else if (section.type === "education") {
+          (section.items || []).forEach(function (edu, eduIdx) {
+            var card = document.createElement("div");
+            card.className = "entry-card";
+
+            var head = document.createElement("div");
+            head.className = "entry-head";
+            var left = document.createElement("div");
+            left.appendChild(makeEditable("span", "entry-primary", edu.school || "", "sections." + secIdx + ".items." + eduIdx + ".school"));
+            if (edu.major) {
+              left.appendChild(makeEditable("span", "entry-secondary", edu.major, "sections." + secIdx + ".items." + eduIdx + ".major"));
+            }
+            if (edu.degree) {
+              var degWrap = document.createElement("span");
+              degWrap.className = edu.major ? "entry-meta" : "entry-secondary";
+              degWrap.style.marginLeft = edu.major ? "4px" : "8px";
+              if (edu.major) degWrap.appendChild(document.createTextNode("（"));
+              degWrap.appendChild(makeEditable("span", "", edu.degree, "sections." + secIdx + ".items." + eduIdx + ".degree"));
+              if (edu.major) degWrap.appendChild(document.createTextNode("）"));
+              left.appendChild(degWrap);
+            }
+            head.appendChild(left);
+            if (edu.period) {
+              head.appendChild(makeEditable("span", "entry-meta", edu.period, "sections." + secIdx + ".items." + eduIdx + ".period"));
+            }
+            card.appendChild(head);
+
+            if (edu.details) {
+              card.appendChild(makeEditable("p", "entry-summary", edu.details, "sections." + secIdx + ".items." + eduIdx + ".details"));
+            }
+            secEl.appendChild(card);
+          });
+        } else if (section.type === "skills") {
+          (section.groups || []).forEach(function (grp, grpIdx) {
+            var row = document.createElement("div");
+            row.className = "skill-group";
+            if (grp.name) {
+              row.appendChild(makeEditable("span", "skill-group-name", grp.name, "sections." + secIdx + ".groups." + grpIdx + ".name"));
+              if (template !== "modern") {
+                row.appendChild(document.createTextNode("："));
+              }
+            }
+            if (template === "modern") {
+              var wrap = document.createElement("div");
+              wrap.style.marginTop = "3px";
+              (grp.items || []).forEach(function (sk, skIdx) {
+                wrap.appendChild(makeEditable("span", "skill-pill", sk, "sections." + secIdx + ".groups." + grpIdx + ".items." + skIdx));
+              });
+              row.appendChild(wrap);
+            } else {
+              var textWrap = document.createElement("span");
+              textWrap.className = "skill-tags";
+              (grp.items || []).forEach(function (sk, skIdx) {
+                if (skIdx > 0) textWrap.appendChild(document.createTextNode(" / "));
+                textWrap.appendChild(makeEditable("span", "", sk, "sections." + secIdx + ".groups." + grpIdx + ".items." + skIdx));
+              });
+              row.appendChild(textWrap);
+            }
+            secEl.appendChild(row);
+          });
+        } else {
+          // 通用列表型自定义模块
+          var ulCustom = document.createElement("ul");
+          ulCustom.className = "bullet-list";
+          (section.bullets || []).forEach(function (b, bIdx) {
+            var li = document.createElement("li");
+            li.appendChild(makeEditable("span", "", b, "sections." + secIdx + ".bullets." + bIdx));
+            ulCustom.appendChild(li);
+          });
+          secEl.appendChild(ulCustom);
+        }
+
+        return secEl;
+      }
+
+      function renderAll() {
+        applyThemeAndLayout();
+        var sheet = document.getElementById("resume-sheet");
+        sheet.innerHTML = "";
+        var template = (state.meta && state.meta.template) || "classic";
+        var profile = state.profile || {};
+
+        // 1. 头部个人信息区
+        var header = document.createElement("header");
+        header.className = "resume-header";
+
+        var headerMain = document.createElement("div");
+        headerMain.className = "header-main";
+        headerMain.appendChild(makeEditable("h1", "resume-name", profile.name || "姓名", "profile.name"));
+        if (profile.targetRole) {
+          headerMain.appendChild(makeEditable("div", "resume-role", profile.targetRole, "profile.targetRole"));
+        }
+        if (profile.tagline) {
+          headerMain.appendChild(makeEditable("div", "resume-tagline", profile.tagline, "profile.tagline"));
+        }
+
+        var contactRow = document.createElement("div");
+        contactRow.className = "contact-row";
+        (profile.contacts || []).forEach(function (c, idx) {
+          var item = document.createElement("span");
+          item.className = "contact-item";
+          if (c.label) {
+            var lb = document.createElement("span");
+            lb.className = "contact-label";
+            lb.textContent = c.label + "：";
+            item.appendChild(lb);
+          }
+          item.appendChild(makeEditable("span", "", c.value || "", "profile.contacts." + idx + ".value"));
+          contactRow.appendChild(item);
+        });
+        (profile.links || []).forEach(function (lk, idx) {
+          var item = document.createElement("span");
+          item.className = "contact-item";
+          if (lk.label) {
+            var lb = document.createElement("span");
+            lb.className = "contact-label";
+            lb.textContent = lk.label + "：";
+            item.appendChild(lb);
+          }
+          item.appendChild(makeEditable("span", "", lk.value || "", "profile.links." + idx + ".value"));
+          contactRow.appendChild(item);
+        });
+        headerMain.appendChild(contactRow);
+        header.appendChild(headerMain);
+
+        // 证件照区域（仅允许安全的内嵌位图 DataURL，关闭时不创建 img 节点）
+        var photoBox = document.createElement("div");
+        var photoVisible = Boolean(state.meta && state.meta.showPhoto);
+        photoBox.className = "photo-box" + (photoVisible ? "" : " hidden");
+        photoBox.title = "点击上传本地证件照（仅存于本文件，不上传网络）";
+        if (photoVisible && isSafePhotoDataUrl(profile.photo)) {
+          var img = document.createElement("img");
+          img.src = profile.photo.trim();
+          img.alt = (profile.name || "候选人") + "证件照";
+          photoBox.appendChild(img);
+        } else {
+          photoBox.textContent = "点击上传\n证件照";
+        }
+        photoBox.addEventListener("click", function () {
+          document.getElementById("photo-input").click();
+        });
+        header.appendChild(photoBox);
+        sheet.appendChild(header);
+
+        // 2. 主体容器（现代轻双栏 vs 单栏）
+        var body = document.createElement("div");
+        body.className = "resume-body";
+
+        var summarySec = null;
+        if (Array.isArray(state.summary) && state.summary.length > 0) {
+          summarySec = document.createElement("section");
+          summarySec.className = "resume-section";
+          var title = document.createElement("h2");
+          title.className = "section-title";
+          title.textContent = "个人优势";
+          summarySec.appendChild(title);
+          var ul = document.createElement("ul");
+          ul.className = "summary-list";
+          state.summary.forEach(function (line, idx) {
+            var li = document.createElement("li");
+            li.appendChild(makeEditable("span", "", line, "summary." + idx));
+            ul.appendChild(li);
+          });
+          summarySec.appendChild(ul);
+        }
+
+        if (template === "modern") {
+          var colSide = document.createElement("aside");
+          colSide.className = "col-sidebar";
+          var colMain = document.createElement("div");
+          colMain.className = "col-main";
+
+          if (summarySec) colMain.appendChild(summarySec);
+          (state.sections || []).forEach(function (sec, idx) {
+            var node = renderSection(sec, idx, template);
+            if (sec.placement === "sidebar") {
+              colSide.appendChild(node);
+            } else {
+              colMain.appendChild(node);
+            }
+          });
+          body.appendChild(colSide);
+          body.appendChild(colMain);
+        } else {
+          if (summarySec) body.appendChild(summarySec);
+          (state.sections || []).forEach(function (sec, idx) {
+            body.appendChild(renderSection(sec, idx, template));
+          });
+        }
+
+        sheet.appendChild(body);
+        scheduleMeasure();
+      }
+
+      // ==================== A4 分页标尺与版面填充率测算（对齐打印可用高度 273mm） ====================
+      function measurePages() {
+        var sheet = document.getElementById("resume-sheet");
+        var guides = document.getElementById("page-guides");
+        var statusEl = document.getElementById("page-status");
+        if (!sheet || !guides || !statusEl) return { pages: 1, ratio: 1 };
+
+        // 临时释放 min-height 以测真实内容高度
+        var prevMin = sheet.style.minHeight;
+        sheet.style.minHeight = "0px";
+        var style = window.getComputedStyle(sheet);
+        var padTopPx = parseFloat(style.paddingTop) || 0;
+        var padBottomPx = parseFloat(style.paddingBottom) || 0;
+        var contentHeightPx = Math.max(0, sheet.scrollHeight - padTopPx - padBottomPx);
+        sheet.style.minHeight = prevMin;
+
+        var printablePagePx = PRINT_CONTENT_HEIGHT_MM * MM_TO_PX;
+        var ratio = contentHeightPx / printablePagePx;
+        var pageCount = Math.max(1, Math.ceil(ratio - 0.01));
+
+        // 纸张预览高度 = 页数 × 可打印高度 + 上下页边距
+        sheet.style.minHeight = (pageCount * PRINT_CONTENT_HEIGHT_MM + PRINT_MARGIN_Y_MM * 2) + "mm";
+
+        // 绘制分页虚线标尺（与 @page margin 12mm 对齐）
+        guides.innerHTML = "";
+        for (var p = 1; p < pageCount; p++) {
+          var line = document.createElement("div");
+          line.className = "page-break-line";
+          line.style.top = (PRINT_MARGIN_Y_MM + p * PRINT_CONTENT_HEIGHT_MM) + "mm";
+          var tag = document.createElement("span");
+          tag.className = "page-break-tag";
+          tag.textContent = "打印分页线：第 " + p + " 页结束 / 第 " + (p + 1) + " 页开始";
+          line.appendChild(tag);
+          guides.appendChild(line);
+        }
+
+        var fillPct = Math.round(ratio * 100);
+        statusEl.classList.remove("good", "warn");
+        if (ratio <= 1.0 && ratio >= 0.80) {
+          statusEl.classList.add("good");
+          statusEl.textContent = "当前 1 页 · 填充率 " + fillPct + "%（匀称）";
+        } else if (ratio < 0.80) {
+          statusEl.classList.add("warn");
+          statusEl.textContent = "当前 1 页 · 填充率 " + fillPct + "%（偏空，可点一键匀称）";
+        } else if (ratio <= 1.15) {
+          statusEl.classList.add("warn");
+          statusEl.textContent = "当前约 " + ratio.toFixed(2) + " 页（略超 1 页，建议一键匀称）";
+        } else if (ratio >= 1.65 && ratio <= 2.0) {
+          statusEl.classList.add("good");
+          statusEl.textContent = "当前 2 页 · 总占比 " + ratio.toFixed(2) + " 页（均衡）";
+        } else {
+          statusEl.classList.add("warn");
+          statusEl.textContent = "当前 " + pageCount + " 页 · 总占比 " + ratio.toFixed(2) + " 页";
+        }
+
+        return { pages: pageCount, ratio: ratio };
+      }
+
+      function scheduleMeasure() {
+        clearTimeout(scheduleMeasure._t);
+        scheduleMeasure._t = setTimeout(measurePages, 30);
+      }
+
+      // 将 0~100 的松紧度滑块映射到安全可读参数（0最紧凑但锁死底线，100最舒展）
+      function applyDensityValue(val) {
+        var t = Math.max(0, Math.min(100, Number(val))) / 100;
+        var meta = state.meta;
+        meta.density = Math.round(t * 100);
+        meta.fontSizePx = Number((MIN_FONT_PX + t * (MAX_FONT_PX - MIN_FONT_PX)).toFixed(2));
+        meta.lineHeight = Number((MIN_LINE_HEIGHT + t * (MAX_LINE_HEIGHT - MIN_LINE_HEIGHT)).toFixed(2));
+        meta.sectionGapPx = Math.round(9 + t * 11);
+        meta.itemGapPx = Math.round(6 + t * 8);
+        meta.pagePaddingYmm = Number((10 + t * 6).toFixed(1));
+        meta.pagePaddingXmm = Number((11 + t * 5).toFixed(1));
+        applyThemeAndLayout();
+        return measurePages();
+      }
+
+      // 一键匀称排版：0.75~1.15 页自动匀满 1 页；超出合理范围舒展均衡到 2 页
+      function autoFitLayout() {
+        var base = applyDensityValue(50);
+        var targetRatio = base.ratio;
+
+        if (targetRatio >= 0.72 && targetRatio <= 1.18) {
+          var bestD = null;
+          var bestScore = 999;
+          for (var d = 0; d <= 100; d += 4) {
+            var res = applyDensityValue(d);
+            if (res.ratio <= 0.99) {
+              var score = Math.abs(0.95 - res.ratio);
+              if (score < bestScore) {
+                bestScore = score;
+                bestD = d;
+              }
+            }
+          }
+          if (bestD !== null) {
+            var final1 = applyDensityValue(bestD);
+            persistLocal();
+            showToast("已自动匀称排布为 1 页（填充率 " + Math.round(final1.ratio * 100) + "%，正文 ≥13px）");
+          } else {
+            var minRes = applyDensityValue(0);
+            persistLocal();
+            showToast("在可读性底线内当前估算 " + minRes.ratio.toFixed(2) + " 页，建议精简少量文字或展开为 2 页");
+          }
+        } else if (targetRatio > 1.18) {
+          var bestD2 = null;
+          var bestScore2 = 999;
+          for (var d2 = 20; d2 <= 100; d2 += 4) {
+            var res2 = applyDensityValue(d2);
+            if (res2.ratio <= 1.98 && res2.ratio >= 1.45) {
+              var score2 = Math.abs(1.86 - res2.ratio);
+              if (score2 < bestScore2) {
+                bestScore2 = score2;
+                bestD2 = d2;
+              }
+            }
+          }
+          var final2 = applyDensityValue(bestD2 !== null ? bestD2 : 65);
+          persistLocal();
+          if (bestD2 !== null) {
+            showToast("内容较丰富，已均衡排布为 2 页（总占比 " + final2.ratio.toFixed(2) + " 页）");
+          } else {
+            showToast("已自动调整至推荐松紧度，当前估算 " + final2.ratio.toFixed(2) + " 页");
+          }
+        } else {
+          var finalLow = applyDensityValue(88);
+          persistLocal();
+          showToast("已适度舒展版面（填充率 " + Math.round(finalLow.ratio * 100) + "%），建议补充项目量化成果");
+        }
+      }
+
+      // 导出更新后的单文件 HTML（统一转义全部 < 为 \u003c，避免 HTML5 解析陷阱与数据改写）
+      async function exportUpdatedHtml() {
+        var jsonText = JSON.stringify(state, null, 2).replace(/</g, "\\u003c");
+        var dataScript = document.getElementById("resume-data");
+        dataScript.textContent = "\n" + jsonText + "\n  ";
+
+        var cloneDoc = document.documentElement.cloneNode(true);
+        var cloneSheet = cloneDoc.querySelector("#resume-sheet");
+        if (cloneSheet) cloneSheet.innerHTML = "";
+        var cloneGuides = cloneDoc.querySelector("#page-guides");
+        if (cloneGuides) cloneGuides.innerHTML = "";
+        var cloneToast = cloneDoc.querySelector("#toast");
+        if (cloneToast) {
+          cloneToast.textContent = "";
+          cloneToast.classList.remove("show");
+        }
+
+        var fullHtml = "<!DOCTYPE html>\n" + cloneDoc.outerHTML;
+        var safeName = ((state.meta && state.meta.docTitle) || (state.profile && state.profile.name) || "resume")
+          .replace(/[\\/:*?"<>|]+/g, "_")
+          .trim() + ".html";
+
+        if (typeof window.showSaveFilePicker === "function") {
+          try {
+            var handle = await window.showSaveFilePicker({
+              suggestedName: safeName,
+              types: [{ description: "HTML 简历文件", accept: { "text/html": [".html"] } }]
+            });
+            var writable = await handle.createWritable();
+            await writable.write(fullHtml);
+            await writable.close();
+            showToast("已直接保存更新后的 HTML 文件，可直接交给 AI 续改");
+            return;
+          } catch (err) {
+            if (err && err.name === "AbortError") return;
+          }
+        }
+
+        var blob = new Blob([fullHtml], { type: "text/html;charset=utf-8" });
+        var url = URL.createObjectURL(blob);
+        var a = document.createElement("a");
+        a.href = url;
+        a.download = safeName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+        showToast("已下载 " + safeName + "，替换本地文件即可供 AI 续改");
+      }
+
+      // ==================== 绑定工具栏交互 ====================
+      document.getElementById("template-select").addEventListener("change", function (e) {
+        state.meta.template = e.target.value;
+        persistLocal();
+        renderAll();
+      });
+
+      document.getElementById("swatch-list").addEventListener("click", function (e) {
+        var btn = e.target.closest(".swatch");
+        if (!btn) return;
+        state.meta.accentColor = btn.dataset.color;
+        persistLocal();
+        applyThemeAndLayout();
+      });
+
+      document.getElementById("custom-color").addEventListener("input", function (e) {
+        state.meta.accentColor = e.target.value;
+        persistLocal();
+        applyThemeAndLayout();
+      });
+
+      document.getElementById("photo-toggle").addEventListener("change", function (e) {
+        state.meta.showPhoto = e.target.checked;
+        persistLocal();
+        renderAll();
+      });
+
+      document.getElementById("photo-input").addEventListener("change", function (e) {
+        var file = e.target.files && e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function () {
+          state.profile.photo = String(reader.result || "");
+          state.meta.showPhoto = true;
+          persistLocal();
+          renderAll();
+          showToast("证件照已更新（仅保存在本地 HTML 中）");
+        };
+        reader.readAsDataURL(file);
+      });
+
+      document.getElementById("density-range").addEventListener("input", function (e) {
+        applyDensityValue(e.target.value);
+        persistLocal();
+      });
+
+      document.getElementById("auto-fit-btn").addEventListener("click", autoFitLayout);
+
+      document.getElementById("reset-btn").addEventListener("click", function () {
+        if (!window.confirm("确定清除浏览器暂存的修改，恢复为当前文件内嵌的初始简历内容吗？")) return;
+        try { localStorage.removeItem(storageKey); } catch (e) {}
+        state = deepClone(initialData);
+        renderAll();
+        showToast("已恢复为初始版本");
+      });
+
+      document.getElementById("export-html-btn").addEventListener("click", exportUpdatedHtml);
+
+      document.getElementById("print-pdf-btn").addEventListener("click", function () {
+        window.print();
+      });
+
+      window.addEventListener("resize", scheduleMeasure);
+      renderAll();
+    })();
+  </script>
+</body>
+</html>

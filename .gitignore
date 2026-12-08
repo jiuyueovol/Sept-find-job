@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+.pytest_cache/
+
+# Local secrets & user runtime config (never commit!)
+.env
+.env.*
+*.pem
+*.key
+*.p12
+config.json
+resume_registry.json
+.job-skills/
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
