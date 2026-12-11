@@ -1710,7 +1710,7 @@
           var startPage = Math.floor(Math.max(0, topInContent) / printablePagePx);
           var pageBottom = (startPage + 1) * printablePagePx;
           if (bottomInContent > pageBottom - safeGapPx) {
-            var delta = Math.ceil(pageBottom - topInContent) + 2;
+            var delta = Math.ceil(pageBottom - topInContent) + 12;
             var baseMargin = parseFloat(window.getComputedStyle(el).marginTop) || 0;
             el.setAttribute("data-page-pushed", "true");
             el.style.marginTop = (baseMargin + delta) + "px";
@@ -1775,7 +1775,7 @@
         for (var p = 1; p < pageCount; p++) {
           var line = document.createElement("div");
           line.className = "page-break-line";
-          line.style.top = (PRINT_MARGIN_Y_MM + p * PRINT_CONTENT_HEIGHT_MM) + "mm";
+          line.style.top = (padTopPx + p * printablePagePx) + "px";
           var tag = document.createElement("span");
           tag.className = "page-break-tag";
           tag.textContent = "打印分页线：第 " + p + " 页结束 / 第 " + (p + 1) + " 页开始";
