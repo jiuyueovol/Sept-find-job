@@ -842,6 +842,12 @@
         break-inside: avoid !important;
         page-break-inside: avoid !important;
       }
+
+      [data-page-pushed="true"] {
+        margin-top: 0 !important;
+        break-before: page !important;
+        page-break-before: always !important;
+      }
     }
   </style>
 </head>
@@ -1576,7 +1582,73 @@
         scheduleMeasure();
       }
 
-      // ==================== A4 分页标尺与版面填充率测算（对齐打印可用高度 275mm） ====================
+      // ==================== 智能防跨页换页引擎 + A4 分页标尺测算 ====================
+      function clearPagePushes(sheet) {
+        var pushed = sheet.querySelectorAll("[data-page-pushed]");
+        for (var i = 0; i < pushed.length; i++) {
+          pushed[i].removeAttribute("data-page-pushed");
+          pushed[i].style.marginTop = "";
+        }
+      }
+
+      // 将横跨分页线的模块标题/短模块/单条经历自动整体顺延到下一页顶部（预览与打印同步）
+      function applySmartPageBreaks(sheet, printablePagePx, padTopPx) {
+        clearPagePushes(sheet);
+        if (sheet.getAttribute("data-template") === "modern") {
+          return;
+        }
+
+        var sheetTop = sheet.getBoundingClientRect().top;
+        var safeGapPx = 4;
+
+        function pushIfCrosses(el, blockBottom) {
+          var rect = el.getBoundingClientRect();
+          var topInContent = rect.top - sheetTop - padTopPx;
+          var bottomInContent = (blockBottom != null ? blockBottom : rect.bottom) - sheetTop - padTopPx;
+          var height = bottomInContent - topInContent;
+          if (height <= 0 || height > printablePagePx * 0.92) return false;
+
+          var startPage = Math.floor(Math.max(0, topInContent) / printablePagePx);
+          var pageBottom = (startPage + 1) * printablePagePx;
+          if (bottomInContent > pageBottom - safeGapPx) {
+            var delta = Math.ceil(pageBottom - topInContent) + 2;
+            var baseMargin = parseFloat(window.getComputedStyle(el).marginTop) || 0;
+            el.setAttribute("data-page-pushed", "true");
+            el.style.marginTop = (baseMargin + delta) + "px";
+            return true;
+          }
+          return false;
+        }
+
+        var sections = sheet.querySelectorAll(".resume-section");
+        for (var s = 0; s < sections.length; s++) {
+          var sec = sections[s];
+          var secRect = sec.getBoundingClientRect();
+          // 较短模块（如专业技能、核心优势、教育背景）若横跨分页线，整体切到下一页
+          if (secRect.height <= printablePagePx * 0.45) {
+            if (pushIfCrosses(sec, secRect.bottom)) {
+              continue;
+            }
+          }
+
+          // 较长模块：先保证“模块标题 + 第一条内容”绝不拆页
+          var head = sec.querySelector(".section-head");
+          var firstBlock = sec.querySelector(".entry-card, .skill-group, .highlight-row, li");
+          if (head && firstBlock) {
+            var combinedBottom = firstBlock.getBoundingClientRect().bottom;
+            if (pushIfCrosses(sec, combinedBottom)) {
+              continue;
+            }
+          }
+
+          // 逐条检查模块内每个条目，避免单条经历/技能行/优势行被分页线腰斩
+          var blocks = sec.querySelectorAll(".entry-card, .skill-group, .highlight-row");
+          for (var b = 0; b < blocks.length; b++) {
+            pushIfCrosses(blocks[b], null);
+          }
+        }
+      }
+
       function measurePages() {
         var sheet = document.getElementById("resume-sheet");
         var guides = document.getElementById("page-guides");
@@ -1588,10 +1660,13 @@
         var style = window.getComputedStyle(sheet);
         var padTopPx = parseFloat(style.paddingTop) || 0;
         var padBottomPx = parseFloat(style.paddingBottom) || 0;
+        var printablePagePx = PRINT_CONTENT_HEIGHT_MM * MM_TO_PX;
+
+        applySmartPageBreaks(sheet, printablePagePx, padTopPx);
+
         var contentHeightPx = Math.max(0, sheet.scrollHeight - padTopPx - padBottomPx);
         sheet.style.minHeight = prevMin;
 
-        var printablePagePx = PRINT_CONTENT_HEIGHT_MM * MM_TO_PX;
         var ratio = contentHeightPx / printablePagePx;
         var pageCount = Math.max(1, Math.ceil(ratio - 0.01));
 

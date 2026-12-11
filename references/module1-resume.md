@@ -132,6 +132,7 @@
    - 是否使用了 `summaryBox` 顶部定位卡？
    - 每条核心经历是否都包含 `subtitle` + 2~4 条带 `**维度小标题**` 与加粗关键数字的要点？
    - 是否消除了只有 1 行字的孤立零碎模块？
+   - **跨页防截断规则**：当简历自然跨页（> 1 页）时，绝不允许任何模块标题、短模块（如「专业技能」「核心优势」「教育背景」）或单条经历被两页分页线腰斩。内置模板已自动将横跨分页线的模块/条目整体顺延至下一页顶部（并在 `@media print` 同步触发 `break-before: page`），保证预览与导出 PDF 换页位置完全一致、分页线绝不压字。
 4. **调用脚本渲染并登记台账**（单行跨平台命令，Windows PowerShell / bash 通用）：
    ```bash
    python scripts/render_resume.py render --input "resume.json" --output "output-resume.html" --template classic --register --track "产品经理" --target-company "目标公司"
