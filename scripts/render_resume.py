@@ -51,6 +51,25 @@ _TITLE_TAG = re.compile(r"(<title>).*?(</title>)", re.DOTALL)
 _TEMPLATE_ATTR = re.compile(r'(\bid="resume-sheet"\s+data-template=")[^"]*(")')
 _PHOTO_DATA_URL = re.compile(r"data:image/(?:png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/]+)(={0,2})",
                              re.IGNORECASE | re.ASCII)
+_BOLD_SPAN = re.compile(r"\*\*(?!\s*\*\*)[^*\r\n]+?\*\*")
+_DIMENSION_HEADING = re.compile(r"^\*\*(?!\s*\*\*)[^*\r\n]+?\*\*")
+_METRIC_TOKEN = re.compile(
+    r"(?<!\d)\d+(?:\.\d+)?(?:\s*(?:%|％|倍|个百分点|秒|ms|毫秒|分钟|小时|万|千|百|亿|次|条|道|个|家|人|元|万元|GB|MB|TB|KB|QPS|TPS)\+?|\+)",
+    re.IGNORECASE,
+)
+_PLACEHOLDER_TOKEN = re.compile(r"\[待补充[^\[\]\r\n]*\]")
+_VAGUE_RESULT = re.compile(
+    r"(?:缩短|降低|减少|提升|提高|优化了?[^，。；\n]{0,10}(?:成本|效率|耗时|时延|体验|准确率|转化|留存|采纳率|压力)|"
+    r"采纳率不错|部分[^，。；\n]{0,8}自动处理|减轻[^，。；\n]{0,8}压力|效果显著|明显改善)"
+)
+
+
+class ResumeQualityError(ValueError):
+    """Raised when strict resume rendering fails quality validation."""
+
+    def __init__(self, issues):
+        self.issues = issues
+        super().__init__("简历质量门禁未通过，请先按 issues 修正结构、维度小标题与量化数据。")
 
 
 def _bounded_number(value, default, minimum, maximum):
@@ -90,8 +109,194 @@ def _valid_photo(photo):
     return 0 < decoded_bytes <= MAX_PHOTO_BYTES
 
 
+def _quality_issue(level, code, message, **details):
+    return {"level": level, "code": code, "message": message, **details}
+
+
+def validate_resume_quality(resume_data):
+    """Check structured resume JSON against module1 density, anchoring, and anti-bloat rules."""
+    if isinstance(resume_data, (str, os.PathLike)):
+        source = Path(resume_data).expanduser().resolve()
+        resume_data = parse_json(source.read_text(encoding="utf-8-sig"))
+    if not isinstance(resume_data, dict):
+        raise ValueError("简历 JSON 应包含一个对象")
+
+    issues = []
+    raw_meta = resume_data.get("meta")
+    if raw_meta is not None and not isinstance(raw_meta, dict):
+        issues.append(_quality_issue("error", "invalid_meta", "meta 应为 JSON 对象。"))
+    raw_profile = resume_data.get("profile")
+    if raw_profile is not None and not isinstance(raw_profile, dict):
+        issues.append(_quality_issue("error", "invalid_profile", "profile 应为 JSON 对象。"))
+    raw_summary = resume_data.get("summary")
+    if raw_summary is not None and not isinstance(raw_summary, list):
+        issues.append(_quality_issue("error", "invalid_summary", "summary 应为 JSON 数组。"))
+    profile = raw_profile if isinstance(raw_profile, dict) else {}
+    summary_box = resume_data.get("summaryBox")
+    if not isinstance(summary_box, str) or len("".join(summary_box.split())) < 20:
+        issues.append(_quality_issue(
+            "error", "missing_summary_box",
+            "缺少有效的顶部定位摘要卡 summaryBox（至少 20 字），请勿退回旧版纯列表摘要。",
+        ))
+        summary_text = ""
+    else:
+        summary_text = summary_box.strip()
+        if not _BOLD_SPAN.search(summary_text):
+            issues.append(_quality_issue(
+                "error", "missing_summary_bold",
+                "summaryBox 缺少 **加粗** 关键成果或核心定位锚点。",
+            ))
+
+    sections = resume_data.get("sections")
+    if not isinstance(sections, list):
+        issues.append(_quality_issue("error", "invalid_sections", "sections 必须为 JSON 数组。"))
+        sections = []
+
+    timeline_sections = []
+    for sec_idx, section in enumerate(sections):
+        if not isinstance(section, dict):
+            issues.append(_quality_issue("error", "invalid_section", f"sections[{sec_idx}] 应为 JSON 对象。"))
+            continue
+        sec_type = section.get("type")
+        sec_title = section.get("title") or f"sections[{sec_idx}]"
+        if sec_type == "timeline":
+            timeline_sections.append((sec_idx, section))
+        elif sec_type == "education":
+            edu_items = section.get("items")
+            edu_line = profile.get("eduLine")
+            if isinstance(edu_items, list) and len(edu_items) == 1 and not (isinstance(edu_line, str) and edu_line.strip()):
+                issues.append(_quality_issue(
+                    "warning", "fragmented_education_section",
+                    "单条教育背景建议融合进 profile.eduLine，避免底部出现碎片化单行模块。",
+                    section=sec_title,
+                ))
+        elif sec_type not in ("skills", "highlights"):
+            bullets = section.get("bullets")
+            if isinstance(bullets, list) and len(bullets) <= 1:
+                issues.append(_quality_issue(
+                    "warning", "fragmented_short_section",
+                    f"模块「{sec_title}」仅有 {len(bullets)} 条内容，建议合并至主力板块避免碎片化。",
+                    section=sec_title,
+                ))
+
+    total_timeline_items = 0
+    total_highlights = 0
+    body_has_bold_anchor = False
+    body_has_metric_or_placeholder = False
+    body_has_metric = False
+
+    for sec_idx, section in timeline_sections:
+        sec_title = section.get("title") or f"sections[{sec_idx}]"
+        items = section.get("items")
+        if not isinstance(items, list):
+            issues.append(_quality_issue(
+                "error", "invalid_timeline_items",
+                f"「{sec_title}」的 items 应为 JSON 数组。",
+                section=sec_title,
+            ))
+            continue
+        if not items:
+            continue
+        for item_idx, item in enumerate(items):
+            if not isinstance(item, dict):
+                issues.append(_quality_issue(
+                    "error", "invalid_timeline_item",
+                    f"「{sec_title}」第 {item_idx + 1} 条经历应为 JSON 对象。",
+                    section=sec_title, item_index=item_idx,
+                ))
+                continue
+            total_timeline_items += 1
+            org = item.get("organization") or f"第 {item_idx + 1} 条经历"
+            subtitle = item.get("subtitle")
+            if not isinstance(subtitle, str) or not subtitle.strip():
+                issues.append(_quality_issue(
+                    "error", "missing_timeline_subtitle",
+                    f"「{org}」缺少第二行主题色副标 subtitle（需写明业务域与核心职责）。",
+                    section=sec_title, item_index=item_idx, organization=org,
+                ))
+            highlights = item.get("highlights")
+            if not isinstance(highlights, list):
+                issues.append(_quality_issue(
+                    "error", "invalid_timeline_highlights",
+                    f"「{org}」的 highlights 应为字符串数组。",
+                    section=sec_title, item_index=item_idx, organization=org,
+                ))
+                continue
+            valid_count = 0
+            missing_heading_indices = []
+            for hl_idx, raw_text in enumerate(highlights):
+                if not isinstance(raw_text, str) or not raw_text.strip():
+                    issues.append(_quality_issue(
+                        "error", "invalid_highlight",
+                        f"「{org}」第 {hl_idx + 1} 条要点必须为非空字符串。",
+                        section=sec_title, item_index=item_idx, highlight_index=hl_idx, organization=org,
+                    ))
+                    continue
+                valid_count += 1
+                total_highlights += 1
+                text = raw_text.strip()
+                heading = _DIMENSION_HEADING.match(text)
+                if not heading:
+                    missing_heading_indices.append(hl_idx)
+                    rest = text
+                else:
+                    rest = text[heading.end():]
+                if _BOLD_SPAN.search(rest):
+                    body_has_bold_anchor = True
+                has_metric = bool(_METRIC_TOKEN.search(rest))
+                has_placeholder = bool(_PLACEHOLDER_TOKEN.search(rest))
+                if has_metric:
+                    body_has_metric = True
+                    body_has_metric_or_placeholder = True
+                elif has_placeholder:
+                    body_has_metric_or_placeholder = True
+                elif _VAGUE_RESULT.search(rest):
+                    issues.append(_quality_issue(
+                        "warning", "unquantified_vague_result",
+                        f"「{org}」第 {hl_idx + 1} 条包含模糊成果词但缺少量化数字或 [待补充具体数据] 占位。",
+                        section=sec_title, item_index=item_idx, highlight_index=hl_idx, organization=org,
+                    ))
+            if valid_count < 2:
+                issues.append(_quality_issue(
+                    "error", "thin_timeline_highlights",
+                    f"「{org}」仅有 {valid_count} 条要点，核心经历需包含至少 2 条结构化要点。",
+                    section=sec_title, item_index=item_idx, organization=org,
+                ))
+            if missing_heading_indices:
+                issues.append(_quality_issue(
+                    "error", "missing_dimension_heading",
+                    f"「{org}」有 {len(missing_heading_indices)} 条要点未以 **维度小标题** 开头。",
+                    section=sec_title, item_index=item_idx, organization=org,
+                    highlight_indices=missing_heading_indices,
+                ))
+
+    if total_timeline_items == 0:
+        issues.append(_quality_issue(
+            "error", "missing_timeline_section",
+            "缺少包含核心经历条目的 timeline 模块。",
+        ))
+    else:
+        if total_highlights > 0 and not body_has_bold_anchor:
+            issues.append(_quality_issue(
+                "error", "missing_bold_anchors",
+                "经历要点正文缺少 **核心数字/技术栈/成果** 加粗锚点（不能全篇零加粗）。",
+            ))
+        if summary_text and _METRIC_TOKEN.search(summary_text) and not body_has_metric:
+            issues.append(_quality_issue(
+                "error", "summary_metrics_dropped_from_body",
+                "summaryBox 包含量化数字但经历正文缺少量化指标，严禁“把数字抽到摘要却把正文写空”。",
+            ))
+        elif total_highlights > 0 and not body_has_metric_or_placeholder:
+            issues.append(_quality_issue(
+                "error", "missing_timeline_metrics",
+                "经历要点既无真实量化指标也无 [待补充具体数据] 占位，请补充原简历数据或显式占位。",
+            ))
+
+    return {"ok": all(issue["level"] != "error" for issue in issues), "issues": issues}
+
+
 def render_resume(resume_data, output_path, template=None, *, register=False, track=None,
-                  target_company=None, home=None):
+                  target_company=None, home=None, strict=False):
     """Render a JSON object or JSON file to HTML and optionally register the output."""
     output = Path(output_path).expanduser().resolve()
     if output == TEMPLATE_DIR or TEMPLATE_DIR in output.parents:
@@ -120,6 +325,9 @@ def render_resume(resume_data, output_path, template=None, *, register=False, tr
     template = template or meta.get("template") or "classic"
     if not isinstance(template, str) or template not in TEMPLATES:
         raise ValueError("未知简历模板")
+    quality = validate_resume_quality(data) if strict else None
+    if strict and not quality["ok"]:
+        raise ResumeQualityError(quality["issues"])
     title = meta.get("docTitle")
     if not isinstance(title, str) or not title.strip():
         name = profile.get("name")
@@ -140,6 +348,8 @@ def render_resume(resume_data, output_path, template=None, *, register=False, tr
     write_text(output, html)
     result = {"output_path": str(output), "template": template, "title": title,
               "limit_warning": False, "warning_message": "", "suggested_masters": []}
+    if strict:
+        result.update({"quality_ok": quality["ok"], "quality_issues": quality["issues"]})
     if register:
         result.update(register_resume(output, title, track, target_company, template, home=home))
     return result
@@ -261,8 +471,11 @@ def main(argv=None):
     render.add_argument("--output", required=True)
     render.add_argument("--template", choices=TEMPLATES)
     render.add_argument("--register", action="store_true")
+    render.add_argument("--strict", action="store_true")
     render.add_argument("--track")
     render.add_argument("--target-company")
+    validate = commands.add_parser("validate")
+    validate.add_argument("--input", required=True)
     extract = commands.add_parser("extract")
     extract.add_argument("html")
     scan = commands.add_parser("scan-materials")
@@ -271,11 +484,18 @@ def main(argv=None):
     try:
         if args.command == "render":
             result = render_resume(args.input, args.output, args.template, register=args.register,
-                                   track=args.track, target_company=args.target_company)
+                                   track=args.track, target_company=args.target_company, strict=args.strict)
+        elif args.command == "validate":
+            result = validate_resume_quality(args.input)
+            print_json(result)
+            return int(not result["ok"])
         elif args.command == "extract":
             result = extract_resume_data(args.html)
         else:
             result = scan_materials_dir(args.directory)
+    except ResumeQualityError as error:
+        print_json({"error": str(error), "quality_ok": False, "quality_issues": error.issues})
+        return 1
     except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
         print_json({"error": "无法处理简历或材料目录，请检查路径、数据格式和文件权限。"})
         return 1

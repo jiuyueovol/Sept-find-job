@@ -372,6 +372,107 @@ class RenderResumeTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "profile.photo"):
             renderer.render_resume({"profile": {"photo": over_3mib}}, output)
 
+    def test_quality_validator_and_strict_render_gate(self):
+        sample_path = ROOT / "examples" / "sample-1page-operations.json"
+        self.assertEqual(renderer.validate_resume_quality(sample_path), {"ok": True, "issues": []})
+        self.assertTrue(self.cli("validate", "--input", str(sample_path))["ok"])
+
+        # Low-density draft missing summaryBox, subtitle, dimension headings, bold anchors, and metrics.
+        poor = {
+            "profile": {"name": "沈知行"},
+            "summary": ["4年互联网产品经验，将高频问答准确率从 68% 提升至 87%。"],
+            "sections": [
+                {
+                    "id": "work",
+                    "title": "工作经历",
+                    "type": "timeline",
+                    "items": [
+                        {
+                            "organization": "智汇云联科技有限公司",
+                            "role": "AI 产品经理",
+                            "period": "2024.03 - 至今",
+                            "highlights": [
+                                "负责搭建企业 RAG 知识库，推进问答准确率和响应时延优化。",
+                                "负责模型选型，设计大小模型路由，降低 API 调用成本。",
+                            ],
+                        }
+                    ],
+                },
+                {
+                    "id": "edu",
+                    "title": "教育背景",
+                    "type": "education",
+                    "items": [{"school": "南京邮电大学", "major": "软件工程", "degree": "本科"}],
+                },
+            ],
+        }
+        report = renderer.validate_resume_quality(poor)
+        self.assertFalse(report["ok"])
+        codes = {issue["code"] for issue in report["issues"]}
+        for expected in (
+            "missing_summary_box",
+            "missing_timeline_subtitle",
+            "missing_dimension_heading",
+            "missing_bold_anchors",
+            "missing_timeline_metrics",
+            "fragmented_education_section",
+            "unquantified_vague_result",
+        ):
+            self.assertIn(expected, codes)
+
+        # Summary carries metrics while body drops all metrics -> explicitly flagged.
+        summary_only_metrics = {
+            **poor,
+            "summaryBox": "4年产品经验，主导 RAG 检索优化将高频问答准确率从 **68% 提升至 87%**，响应耗时压至 **1.8 秒**。",
+        }
+        codes2 = {issue["code"] for issue in renderer.validate_resume_quality(summary_only_metrics)["issues"]}
+        self.assertIn("summary_metrics_dropped_from_body", codes2)
+
+        # Strict CLI render rejects poor input without writing HTML or registering.
+        poor_file = self.root / "poor.json"
+        poor_file.write_text(json.dumps(poor, ensure_ascii=False), encoding="utf-8")
+        out_html = self.root / "blocked.html"
+        cli_val = self.cli("validate", "--input", str(poor_file), code=1)
+        self.assertFalse(cli_val["ok"])
+        cli_render = self.cli("render", "--strict", "--input", str(poor_file), "--output", str(out_html),
+                              "--register", code=1)
+        self.assertFalse(cli_render["quality_ok"])
+        self.assertTrue(cli_render["quality_issues"])
+        self.assertFalse(out_html.exists())
+        self.assertFalse(self.home.exists())
+
+        # Strict render succeeds on the flagship sample.
+        strict_ok = self.cli("render", "--strict", "--input", str(sample_path), "--output", str(out_html))
+        self.assertTrue(strict_ok["quality_ok"])
+        self.assertTrue(out_html.is_file())
+
+        # Linear-time regexes on long digit/bracket inputs and strict type/whitespace checks.
+        bad_types = {"meta": 1, "profile": 2, "summary": 3, "sections": [
+            {"type": "timeline", "items": "not-a-list"},
+            {"type": "timeline", "items": [{"organization": "X", "subtitle": "Y", "highlights": [123, "**   ** " + "9" * 6000 + "[待补充" * 200]}]},
+        ]}
+        bad_codes = {issue["code"] for issue in renderer.validate_resume_quality(bad_types)["issues"]}
+        for code in ("invalid_meta", "invalid_profile", "invalid_summary", "invalid_timeline_items",
+                     "invalid_highlight", "missing_dimension_heading"):
+            self.assertIn(code, bad_codes)
+        # Years in summary ("5年") do not trigger summary_metrics_dropped_from_body when body uses placeholders; GB metrics pass.
+        gb_ok = {
+            "summaryBox": "深耕基础设施 **5 年**，擅长高并发数据存储与性能调优。",
+            "sections": [{
+                "type": "timeline",
+                "title": "工作经历",
+                "items": [{
+                    "organization": "星云科技",
+                    "subtitle": "存储引擎研发",
+                    "highlights": [
+                        "**存储压缩** 优化列存压缩算法，单节点日均落盘体积下降 **120 GB**。",
+                        "**成本治理** 推动冷热数据分层迁移，年度存储成本降低 [待补充具体数据]。",
+                    ],
+                }],
+            }],
+        }
+        self.assertEqual(renderer.validate_resume_quality(gb_ok), {"ok": True, "issues": []})
+
 
 if __name__ == "__main__":
     unittest.main()

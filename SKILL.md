@@ -66,5 +66,6 @@ description: 全行业求职 Agent Skill（Sept-find-job）：统一入口无缝
 - `scripts/config_manager.py`：管理 `~/.job-skills/config.json` 个人背调 MCP Key 与当日熔断状态。
 - `scripts/company_lookup.py`：统一企业背调路由（本地缓存 → 企查查 → 天眼查 → 启信慧眼 → 宿主网络搜索 → 纯 JD 分析）、简称消歧与三级风险判定。
 - `scripts/resume_registry.py`：跨会话简历台账与「3 份简历上限友好提醒」。
-- `scripts/render_resume.py`：结构化 JSON 渲染 3 套内置中文 A4 HTML 简历模板、从用户手改导出的 HTML 反向提取 JSON（实现人机双向同步）、以及材料目录安全扫描。
+- `scripts/render_resume.py`：结构化 JSON 质量门禁校验（`validate`）、3 套内置中文 A4 HTML 简历模板渲染（`render` / `render --strict`）、从用户手改导出的 HTML 反向提取 JSON（`extract`），以及材料目录安全扫描（`scan-materials`）。
+  - **硬性禁令**：交付简历时**严禁绕过 `scripts/render_resume.py` 手写 HTML/CSS 或用 Python PDF 库直出简历**；必须先通过 `validate` 质量门禁，再用 `render --strict` 渲染内置模板（若用户要求 PDF，必须由渲染出的模板 HTML 打印导出）。
 - `scripts/outreach_validator.py`：首次打招呼话术合规校验与回归检测（校验默认开头「HR您好，我做了/我做过…」、事实出处与「承诺有依据」防擅自承诺发送/演示材料）。
