@@ -7,7 +7,7 @@ import sys
 import unittest
 from unittest.mock import patch
 
-from scripts import config_manager as config
+from scripts import _storage, config_manager as config
 from scripts._storage import data_home
 from _fixtures import temporary_directory
 
@@ -168,6 +168,60 @@ class ConfigManagerTests(unittest.TestCase):
             with self.subTest(home=home), self.assertRaisesRegex(ValueError, "Git"):
                 config.set_provider("qichacha", api_key="never-write", home=home)
         self.assertFalse((repo / "data").exists())
+
+    def test_storage_rejects_resolved_checkout_ancestors_and_project_root(self):
+        root = Path(self.temp)
+        checkout = root / "checkout"
+        checkout.mkdir()
+        (checkout / ".git").mkdir()
+        target = checkout / "nested" / "data.json"
+        outside = root / "data.json"
+        _storage.validate_outside_git(outside)
+        with patch.object(Path, "resolve", return_value=target):
+            with self.assertRaisesRegex(ValueError, "Git"):
+                _storage.validate_outside_git(outside)
+        with patch.object(_storage, "PROJECT_ROOT", root):
+            with self.assertRaisesRegex(ValueError, "Git"):
+                _storage.validate_outside_git(root / "nested" / "data.json")
+
+    def test_protected_headers_are_rejected_for_updates_and_stored_config(self):
+        protected = ("Host", "Content-Length", "Transfer-Encoding", "Connection", "Keep-Alive",
+                     "Proxy-Connection", "TE", "Trailer", "Upgrade", "Content-Type", "Accept")
+        for name in protected:
+            for kwargs in ({"header_name": name}, {"extra_headers": {name: "custom"}}):
+                with self.subTest(name=name, fields=kwargs), self.assertRaises(ValueError):
+                    config.set_provider("qixin", **kwargs)
+        self.assertFalse(self.home.exists())
+        self.home.mkdir()
+        path = self.home / "config.json"
+        for settings in ({"header_name": "CONTENT-type"}, {"extra_headers": {"aCCept": "custom"}}):
+            path.write_text(json.dumps({"providers": {"qixin": settings}}), encoding="utf-8")
+            with self.subTest(settings=settings), self.assertRaises(ValueError):
+                config.load_config()
+        # Legacy configs with protected headers across multiple providers can be repaired one by one.
+        path.write_text(json.dumps({"providers": {
+            "qichacha": {"extra_headers": {"Accept": "legacy-1"}},
+            "qixin": {"header_name": "Accept", "api_key": "legacy-2"},
+        }}), encoding="utf-8")
+        self.assertTrue(config.set_provider("qichacha", api_key="new-key", extra_headers={})["configured"])
+        self.assertFalse(config.unset_provider("qixin")["configured"])
+        self.assertTrue(config.status()["providers"]["qichacha"]["configured"])
+        config._validate_header("Accept", "application/json")
+
+    def test_storage_rejects_symlink_lock_and_nonfinite_json(self):
+        root = Path(self.temp)
+        data_file = root / "config.json"
+        lock_file = root / "config.json.lock"
+        with patch.object(Path, "is_symlink", lambda p: p == lock_file):
+            with self.assertRaises(ValueError):
+                _storage.validate_outside_git(data_file)
+            with self.assertRaises(ValueError):
+                with _storage.file_lock(data_file):
+                    pass
+        bad_json = root / "nan.json"
+        bad_json.write_text('{"x": NaN}', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            _storage.read_json(bad_json)
 
     def test_invalid_inputs_and_corrupt_store_do_not_get_saved(self):
         for kwargs in ({"endpoint": "file:///etc/passwd"}, {"endpoint": "https://host.invalid:foo"},

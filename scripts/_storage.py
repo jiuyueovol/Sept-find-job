@@ -1,6 +1,7 @@
 """UTF-8 JSON storage and command-line I/O shared by the scripts."""
 
 import json
+import math
 import os
 from contextlib import contextmanager
 from pathlib import Path
@@ -9,15 +10,52 @@ import tempfile
 import time
 
 
-def data_home(home=None):
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+
+def data_home(home=None, *, resolve=True):
     if home is None:
         home = os.environ.get("SEPT_FIND_JOB_HOME") or Path.home() / ".job-skills"
-    return Path(home).expanduser().resolve()
+    path = Path(home).expanduser()
+    return path.resolve() if resolve else path.absolute()
+
+
+def _parse_finite_float(token):
+    value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("JSON 不支持非有限浮点数")
+    return value
+
+
+def _reject_json_constant(constant):
+    raise ValueError(f"JSON 不支持非有限常量 {constant}")
+
+
+def parse_json(text):
+    try:
+        return json.loads(text, parse_constant=_reject_json_constant, parse_float=_parse_finite_float)
+    except RecursionError:
+        raise ValueError("JSON 嵌套过深") from None
+
+
+def validate_outside_git(path):
+    """Reject both a path inside a checkout and a link into one."""
+    path = Path(path).absolute()
+    lock_path = path.with_name(path.name + ".lock")
+    candidates = {path.parent, path.resolve().parent, lock_path.parent}
+    if lock_path.is_symlink():
+        raise ValueError("锁文件不能是符号链接")
+    candidates.add(lock_path.resolve().parent)
+    for directory in candidates:
+        for parent in (directory, *directory.parents):
+            marker = parent / ".git"
+            if parent == PROJECT_ROOT or marker.exists() or marker.is_symlink():
+                raise ValueError("数据文件必须存放在 Git 仓库之外")
 
 
 def read_json(path, default=None):
     try:
-        return json.loads(Path(path).read_text(encoding="utf-8-sig"))
+        return parse_json(Path(path).read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return default
 
@@ -68,6 +106,8 @@ def file_lock(path):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     lock_path = path.with_name(path.name + ".lock")
+    if lock_path.is_symlink():
+        raise ValueError("锁文件不能是符号链接")
     with lock_path.open("a+b") as lock:
         if os.name == "nt":
             import msvcrt

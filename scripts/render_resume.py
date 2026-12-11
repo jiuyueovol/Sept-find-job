@@ -12,11 +12,11 @@ import re
 import stat
 
 if __package__:
-    from ._storage import print_json, read_json, write_text
-    from .resume_registry import register_resume
+    from ._storage import data_home, parse_json, print_json, write_text
+    from .resume_registry import register_resume, validate_registration
 else:
-    from _storage import print_json, read_json, write_text
-    from resume_registry import register_resume
+    from _storage import data_home, parse_json, print_json, write_text
+    from resume_registry import register_resume, validate_registration
 
 
 TEMPLATES = {
@@ -29,10 +29,17 @@ MIN_FONT_SIZE_PX = 13.0
 MIN_LINE_HEIGHT = 1.45
 IGNORED_DIRS = frozenset({
     "node_modules", "dist", "build", ".git", "__pycache__", ".venv", "venv", "vendor",
-    "target", ".next", ".nuxt", "coverage",
+    "target", ".next", ".nuxt", "coverage", ".ssh", ".aws", ".gnupg", ".kube", ".docker",
+    ".job-skills",
 })
-SENSITIVE_SUFFIXES = (".pem", ".key", ".p12", ".pfx")
-SENSITIVE_NAMES = ("secret", "credential", "password", "token")
+MAX_PHOTO_BYTES = 3 * 1024 * 1024
+SENSITIVE_SUFFIXES = (".pem", ".key", ".p12", ".pfx", ".env", ".jks", ".keystore", ".kdbx",
+                      ".ovpn", ".ppk", ".p8", ".pk8")
+SENSITIVE_FILENAMES = frozenset({
+    ".envrc", ".npmrc", ".pypirc", ".netrc", ".git-credentials", ".htpasswd", ".pgpass",
+})
+SENSITIVE_NAMES = ("secret", "credential", "password", "token", "apikey", "api_key", "api-key",
+                   "private_key", "privatekey")
 SSH_KEY_PREFIXES = ("id_rsa", "id_ed25519", "id_ecdsa", "id_dsa", "id_xmss")
 SCRIPT_ESCAPES = str.maketrans({
     "<": r"\u003c", ">": r"\u003e", "&": r"\u0026",
@@ -42,6 +49,8 @@ SCRIPT_ESCAPES = str.maketrans({
 _DATA_TAG = re.compile(r'(<script id="resume-data" type="application/json">).*?(</script>)', re.DOTALL)
 _TITLE_TAG = re.compile(r"(<title>).*?(</title>)", re.DOTALL)
 _TEMPLATE_ATTR = re.compile(r'(\bid="resume-sheet"\s+data-template=")[^"]*(")')
+_PHOTO_DATA_URL = re.compile(r"data:image/(?:png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/]+)(={0,2})",
+                             re.IGNORECASE | re.ASCII)
 
 
 def _bounded_number(value, default, minimum, maximum):
@@ -63,6 +72,24 @@ def _replace(html, pattern, value):
     return html
 
 
+def _valid_photo(photo):
+    if not isinstance(photo, str):
+        return False
+    match = _PHOTO_DATA_URL.fullmatch(photo)
+    if match is None:
+        return False
+    payload, padding = match.groups()
+    if padding:
+        if (len(payload) + len(padding)) % 4 != 0:
+            return False
+        decoded_bytes = (len(payload) + len(padding)) * 3 // 4 - len(padding)
+    else:
+        if len(payload) % 4 == 1:
+            return False
+        decoded_bytes = len(payload) * 3 // 4
+    return 0 < decoded_bytes <= MAX_PHOTO_BYTES
+
+
 def render_resume(resume_data, output_path, template=None, *, register=False, track=None,
                   target_company=None, home=None):
     """Render a JSON object or JSON file to HTML and optionally register the output."""
@@ -73,7 +100,7 @@ def render_resume(resume_data, output_path, template=None, *, register=False, tr
         source = Path(resume_data).expanduser().resolve()
         if source == output:
             raise ValueError("输入 JSON 和输出 HTML 必须使用不同的路径")
-        resume_data = read_json(source)
+        resume_data = parse_json(source.read_text(encoding="utf-8-sig"))
     if not isinstance(resume_data, dict):
         raise ValueError("简历 JSON 应包含一个对象")
     data = deepcopy(resume_data)
@@ -81,6 +108,9 @@ def render_resume(resume_data, output_path, template=None, *, register=False, tr
     profile = data.setdefault("profile", {})
     if not isinstance(meta, dict) or not isinstance(profile, dict):
         raise ValueError("meta 和 profile 应为 JSON 对象")
+    photo = profile.get("photo")
+    if photo is not None and photo != "" and not _valid_photo(photo):
+        raise ValueError("profile.photo 必须是有效的 Base64 图片数据 URL")
     for key in ("summary", "sections"):
         if not isinstance(data.setdefault(key, []), list):
             raise ValueError(f"{key} 应为 JSON 数组")
@@ -105,6 +135,8 @@ def render_resume(resume_data, output_path, template=None, *, register=False, tr
     html = _replace(html, _TITLE_TAG, escape(title))
     html = _replace(html, _TEMPLATE_ATTR, template)
     html = _replace(html, _DATA_TAG, "\n" + _json_for_script(data) + "\n  ")
+    if register:
+        validate_registration(output, title, track, target_company, template, home=home)
     write_text(output, html)
     result = {"output_path": str(output), "template": template, "title": title,
               "limit_warning": False, "warning_message": "", "suggested_masters": []}
@@ -140,7 +172,7 @@ def extract_resume_data(html_path):
     parser.close()
     if len(parser.blocks) != 1 or parser.current is not None:
         raise ValueError("HTML 应包含唯一且完整的 resume-data script 标签")
-    data = json.loads(parser.blocks[0])
+    data = parse_json(parser.blocks[0])
     if not isinstance(data, dict):
         raise ValueError("resume-data 应包含一个 JSON 对象")
     return data
@@ -148,7 +180,7 @@ def extract_resume_data(html_path):
 
 def _sensitive(name):
     name = name.casefold()
-    return (name == ".env" or name.startswith((".env.", *SSH_KEY_PREFIXES)) or
+    return (name in SENSITIVE_FILENAMES or name.startswith((".env.", *SSH_KEY_PREFIXES)) or
             name.endswith(SENSITIVE_SUFFIXES) or any(word in name for word in SENSITIVE_NAMES))
 
 
@@ -166,19 +198,53 @@ def _is_safe_type(path, matches):
     )
 
 
+def _excluded_data_homes():
+    homes = set()
+    try:
+        homes.add(data_home())
+        homes.add(data_home(resolve=False))
+    except (OSError, RuntimeError):
+        pass
+    try:
+        default_home = (Path.home() / ".job-skills")
+        homes.add(default_home.absolute())
+        homes.add(default_home.resolve())
+    except (OSError, RuntimeError):
+        pass
+    return homes
+
+
+def _under_excluded_home(path, excluded_homes):
+    if not excluded_homes:
+        return False
+    candidates = {path.absolute()}
+    try:
+        candidates.add(path.resolve())
+    except OSError:
+        pass
+    for candidate in candidates:
+        if any(candidate == home or home in candidate.parents for home in excluded_homes):
+            return True
+    return False
+
+
 def scan_materials_dir(directory):
     """List regular material files by relative path, without reading their contents."""
     root = Path(directory).expanduser().absolute()
     if not root.is_dir():
         raise ValueError("材料目录不存在或不可读取")
+    excluded_homes = _excluded_data_homes()
     files = []
     if (_is_safe_type(root, stat.S_ISDIR) and
+        not _under_excluded_home(root, excluded_homes) and
         not any(_excluded(part) for part in root.parts) and
         not any(_excluded(part) for part in root.resolve().parts)):
         for directory, subdirs, filenames in os.walk(root, followlinks=False):
             current = Path(directory)
             subdirs[:] = [name for name in subdirs
-                          if not _excluded(name) and _is_safe_type(current / name, stat.S_ISDIR)]
+                          if not _excluded(name)
+                          and not _under_excluded_home(current / name, excluded_homes)
+                          and _is_safe_type(current / name, stat.S_ISDIR)]
             for name in filenames:
                 path = current / name
                 if not _excluded(name) and _is_safe_type(path, stat.S_ISREG):
@@ -210,7 +276,7 @@ def main(argv=None):
             result = extract_resume_data(args.html)
         else:
             result = scan_materials_dir(args.directory)
-    except (OSError, ValueError, TypeError, KeyError, AttributeError):
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError):
         print_json({"error": "无法处理简历或材料目录，请检查路径、数据格式和文件权限。"})
         return 1
     print_json(result)

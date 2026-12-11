@@ -32,6 +32,55 @@ class ResumeRegistryTests(unittest.TestCase):
         self.assertFalse(registry.delete_resume("missing", home=self.home)["deleted"])
         self.assertFalse(self.home.exists())
 
+    def test_registry_mutations_refuse_checkout_before_creating_lock(self):
+        (self.root / ".git").mkdir()
+        source = self.root / "resume.html"
+        with self.assertRaisesRegex(ValueError, "Git"):
+            registry.register_resume(source, home=self.home)
+        self.assertFalse(self.home.exists())
+        self.home.mkdir()
+        path = self.home / "resume_registry.json"
+        original = json.dumps({"resumes": [{"id": "one", "file_path": str(source)}]})
+        path.write_text(original, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Git"):
+            registry.update_resume("one", title="新标题", home=self.home)
+        with self.assertRaisesRegex(ValueError, "Git"):
+            registry.delete_resume("one", home=self.home)
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+        self.assertFalse(path.with_suffix(".json.lock").exists())
+
+    def test_registry_rejects_invalid_stored_text_fields_and_accepts_legacy_records(self):
+        self.home.mkdir()
+        path = self.home / "resume_registry.json"
+        source = self.root / "resume.html"
+        record = {"id": "one", "file_path": str(source)}
+        malformed = ({"id": "one"}, {"file_path": str(source)}, {**record, "id": 1},
+                     {**record, "file_path": False}, {**record, "title": []}, {**record, "track": None},
+                     {**record, "target_company": {}}, {**record, "template": 5},
+                     {**record, "created_at": True}, {**record, "updated_at": 123})
+        for entry in malformed:
+            with self.subTest(entry=entry):
+                path.write_text(json.dumps({"resumes": [entry]}), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    registry.list_resumes(home=self.home)
+        path.write_text(json.dumps({"resumes": [record]}), encoding="utf-8")
+        self.assertEqual(registry.list_resumes(home=self.home)["resumes"], [record])
+        self.assertEqual(registry.register_resume(source, home=self.home)["resume"]["id"], "one")
+        self.assertEqual(registry.update_resume("one", title=" 标题 ", home=self.home)["resume"]["title"], "标题")
+
+    def test_registry_rejects_non_text_updates_and_bool_limits(self):
+        source = self.root / "resume.html"
+        for fields in ({"title": 42}, {"track": False}, {"target_company": []}, {"template": {}}):
+            with self.subTest(fields=fields):
+                with self.assertRaises(ValueError):
+                    registry.register_resume(source, home=self.home, **fields)
+                with self.assertRaises(ValueError):
+                    registry.update_resume("one", home=self.home, **fields)
+        for limit in (True, False):
+            with self.subTest(limit=limit), self.assertRaises(ValueError):
+                registry.suggest_masters(limit=limit, home=self.home)
+        self.assertFalse(self.home.exists())
+
     def test_fourth_and_later_records_are_saved_and_masters_are_grouped(self):
         tracks = ["研发", "运营", "研发", "设计", "研发"]
         outputs = []

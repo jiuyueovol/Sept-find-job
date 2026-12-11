@@ -5,6 +5,7 @@ import re
 import unicodedata
 
 
+MAX_NESTING_DEPTH = 32
 USCC = re.compile(r"[0-9A-HJ-NP-RTUWXY]{18}", re.IGNORECASE)
 IDENTITY_SECTIONS = {
     "basic", "basicinfo", "company", "companyinfo", "companybasicinfo", "enterprise", "enterpriseinfo",
@@ -38,13 +39,17 @@ def _field_key(value):
     return re.sub(r"[\W_]+", "", value.casefold())
 
 
-def _fields(data):
+def _fields(data, *, depth=0, truncated=None):
+    if depth > MAX_NESTING_DEPTH:
+        if truncated is not None:
+            truncated[0] = True
+        return {}
     fields = {}
     for name, value in data.items():
         fields.setdefault(_field_key(name), value)
     for value in data.values():
         if isinstance(value, dict):
-            for name, nested in _fields(value).items():
+            for name, nested in _fields(value, depth=depth + 1, truncated=truncated).items():
                 fields.setdefault(name, nested)
     return fields
 
@@ -57,11 +62,15 @@ def _first(fields, *aliases):
     return None
 
 
-def _identity_sections(data):
+def _identity_sections(data, *, depth=0, truncated=None):
+    if depth > MAX_NESTING_DEPTH:
+        if truncated is not None:
+            truncated[0] = True
+        return
     yield {_field_key(name): value for name, value in data.items() if isinstance(value, str) and value.strip()}
     for name, value in data.items():
         if isinstance(value, dict) and _field_key(name) in IDENTITY_SECTIONS:
-            yield from _identity_sections(value)
+            yield from _identity_sections(value, depth=depth + 1, truncated=truncated)
 
 
 def registered_name(data):
@@ -97,18 +106,22 @@ def company_identity_match(data, expected):
 
 
 def _number(value):
-    if isinstance(value, bool):
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
         return None
     match = re.fullmatch(r"\s*(\d[\d,]*)(?:\.0+)?\s*(?:人|条|件|起)?\s*", str(value))
     return int(match[1].replace(",", "")) if match else None
 
 
-def _positive(value):
+def _positive(value, *, depth=0, truncated=None):
+    if depth > MAX_NESTING_DEPTH:
+        if truncated is not None:
+            truncated[0] = True
+        return False
     if isinstance(value, dict):
         fields = {_field_key(name): item for name, item in value.items()}
         for name in ("count", "total", "records", "items", "list", "数量"):
             if name in fields:
-                return _positive(fields[name])
+                return _positive(fields[name], depth=depth + 1, truncated=truncated)
         return bool(value)
     if isinstance(value, (list, bool)):
         return bool(value)
@@ -123,8 +136,8 @@ def _positive(value):
     return False
 
 
-def _any_flag(fields, *names):
-    return any(_positive(fields.get(_field_key(name))) for name in names)
+def _any_flag(fields, *names, truncated=None):
+    return any(_positive(fields.get(_field_key(name)), truncated=truncated) for name in names)
 
 
 def _date(value):
@@ -139,6 +152,8 @@ def _date(value):
                 return date(*(int(part) for part in parts.groups()))
             except ValueError:
                 return None
+    if not isinstance(value, (str, int)):
+        return None
     digits = str(value)
     if digits.isdecimal() and len(digits) in (10, 13):
         try:
@@ -174,9 +189,11 @@ def _very_small(size):
 
 def _affirmed(pattern, text):
     """Find evidence without treating nearby negation or free training as a match."""
-    for match in re.finditer(pattern, text, re.IGNORECASE):
-        prefix = re.split(r"[，。；、：,;:\n]", text[:match.start()])[-1]
-        suffix = text[match.end():]
+    collapsed = re.sub(r"[ \t]+", " ", text)
+    for match in re.finditer(pattern, collapsed, re.IGNORECASE):
+        window = collapsed[max(0, match.start() - 96):match.start()]
+        prefix = re.split(r"[，。；、：,;:\n]", window)[-1]
+        suffix = collapsed[match.end():match.end() + 24]
         if re.match(r"\s*(?::|=|\()\s*(?:no|false|0)\b", suffix, re.IGNORECASE):
             continue
         if not ENGLISH_NEGATION.search(prefix) and not re.search(
@@ -190,7 +207,10 @@ def _affirmed(pattern, text):
 def assess_company_risk(company_data, jd_text="", *, expected_company=None, today=None,
                         company_verified=None, subject_mismatch=False):
     """Return risk tier, evidence, outreach decision, warning, and business highlights."""
-    fields = _fields(company_data or {})
+    company_data = company_data if isinstance(company_data, dict) else {}
+    jd_text = jd_text if isinstance(jd_text, str) else ""
+    truncated = [False]
+    fields = _fields(company_data, truncated=truncated)
     today = today or date.today()
     high = []
     medium = []
@@ -198,7 +218,7 @@ def assess_company_risk(company_data, jd_text="", *, expected_company=None, toda
                                           "recruiting_entity", "招聘主体", "招聘企业")
     match = company_identity_match(company_data, expected) if isinstance(expected, str) else None
     subject_mismatch = subject_mismatch or match is False or _any_flag(
-        fields, "name_mismatch", "subject_mismatch", "主体名不符", "主体不符"
+        fields, "name_mismatch", "subject_mismatch", "主体名不符", "主体不符", truncated=truncated
     )
     if subject_mismatch:
         fields = {}
@@ -206,19 +226,20 @@ def assess_company_risk(company_data, jd_text="", *, expected_company=None, toda
         medium.append("返回的工商主体与查询对象不一致，主体待核实")
     elif company_verified is None:
         company_verified = bool(company_data) and (match is True or expected is None)
-    status = str(_first(fields, "registration_status", "register_status", "regStatus",
-                        "company_status", "operating_status", "登记状态", "经营状态", "企业状态", "status") or "")
+    status = _first(fields, "registration_status", "register_status", "regStatus",
+                    "company_status", "operating_status", "登记状态", "经营状态", "企业状态", "status")
+    status = status if isinstance(status, str) else ""
     if _any_flag(fields, "dishonest", "is_dishonest", "dishonest_debtor",
                  "is_dishonest_debtor", "dishonest_records", "dishonest_count", "失信被执行人",
-                 "失信被执行人记录", "失信被执行人数量", "失信记录") or _affirmed(r"失信被执行人", status):
+                 "失信被执行人记录", "失信被执行人数量", "失信记录", truncated=truncated) or _affirmed(r"失信被执行人", status):
         high.append("存在失信被执行人记录")
     if _any_flag(fields, "abnormal", "is_abnormal", "business_abnormal",
                  "abnormal_operation", "operating_abnormal", "abnormal_records",
-                 "经营异常", "经营异常名录", "经营异常记录", "经营异常数量", "严重违法") or _affirmed(
+                 "经营异常", "经营异常名录", "经营异常记录", "经营异常数量", "严重违法", truncated=truncated) or _affirmed(
         r"经营异常|严重违法|\babnormal\b", status
     ):
         high.append("存在经营异常或严重违法记录")
-    if _any_flag(fields, "revoked", "cancelled", "注销", "吊销") or _affirmed(
+    if _any_flag(fields, "revoked", "cancelled", "注销", "吊销", truncated=truncated) or _affirmed(
         r"吊销|注销|\brevoked\b|\bcancell?ed\b|\bdissolved\b", status
     ):
         high.append("登记状态为吊销或注销")
@@ -227,15 +248,15 @@ def assess_company_risk(company_data, jd_text="", *, expected_company=None, toda
     count = len(arbitration) if isinstance(arbitration, list) else _number(arbitration)
     if (count is not None and count >= 5) or (
         isinstance(arbitration, str) and _affirmed(r"大量|多起|频发", arbitration)
-    ) or _any_flag(fields, "many_labor_arbitrations", "大量劳动仲裁"):
+    ) or _any_flag(fields, "many_labor_arbitrations", "大量劳动仲裁", truncated=truncated):
         high.append("存在大量劳动仲裁记录")
     if _any_flag(fields, "wage_arrears", "unpaid_wages", "wage_arrears_count",
-                 "wage_arrears_records", "欠薪", "拖欠工资", "欠薪记录"):
+                 "wage_arrears_records", "欠薪", "拖欠工资", "欠薪记录", truncated=truncated):
         high.append("存在欠薪记录")
     training = (r"招转培|培训贷|收费培训|付费培训|培训收费|自费培训|"
-                r"培训费(?:\s*[：:]?\s*\d|\s*(?:需)?自理)|"
+                r"培训费(?:(?:\s*[：:]\s*|\s*)\d|\s*(?:需)?自理)|"
                 r"(?:缴纳|交纳|支付|收取)[^，。；,;\n]{0,8}(?:培训费|学费)|先培训.{0,8}再(?:交费|付费)")
-    if _any_flag(fields, "paid_training", "training_scam", "招聘转培训", "招转培", "收费培训") or _affirmed(
+    if _any_flag(fields, "paid_training", "training_scam", "招聘转培训", "招转培", "收费培训", truncated=truncated) or _affirmed(
         training, jd_text
     ):
         high.append("招聘内容存在招转培或收费培训迹象")
@@ -252,15 +273,18 @@ def assess_company_risk(company_data, jd_text="", *, expected_company=None, toda
     if insured is not None and insured <= 5:
         medium.append(f"参保人数仅 {insured} 人")
     if _under_one_year(established, today) and (
-        _positive(micro) or _very_small(size) or (insured is not None and insured <= 5)
+        _positive(micro, truncated=truncated) or _very_small(size) or (insured is not None and insured <= 5)
     ):
         medium.append("公司成立不足一年，人员规模很小")
     outsourcing = (r"驻场|派驻客户|客户现场办公|劳务派遣|外包(?:岗位|项目|派驻|驻场|合同)|"
                    r"(?:人力|疑似|属于|岗位为|岗位是)外包")
-    if _any_flag(fields, "outsourcing", "is_outsourcing", "onsite_contracting", "疑似外包", "外包驻场") or _affirmed(
+    if _any_flag(fields, "outsourcing", "is_outsourcing", "onsite_contracting", "疑似外包", "外包驻场", truncated=truncated) or _affirmed(
         outsourcing, jd_text
     ):
         medium.append("岗位可能涉及外包、驻场或劳务派遣")
+    if truncated[0]:
+        company_verified = False
+        medium.append("工商数据结构嵌套过深，未能完整核查，请人工核实")
     highlights = {}
     for label, aliases in (
         ("main_business", ("main_business", "business", "main_products", "主营业务", "主营产品", "business_scope", "经营范围")),

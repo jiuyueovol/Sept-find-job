@@ -914,7 +914,7 @@
     </div>
   </main>
 
-  <input type="file" id="photo-input" accept="image/*" style="display:none">
+  <input type="file" id="photo-input" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none">
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <!-- 结构化简历数据（数据与样式分离，支持导出覆写与 AI 双向同步） -->
@@ -1048,13 +1048,35 @@
 
       // 严格可读性底线常量（中文正文不低于 9.5pt / 13px，行高不低于 1.45）
       var MIN_FONT_PX = 13.0;
-      var MAX_FONT_PX = 14.6;
+      var MAX_FONT_PX = 14.8;
       var MIN_LINE_HEIGHT = 1.45;
-      var MAX_LINE_HEIGHT = 1.68;
+      var MAX_LINE_HEIGHT = 1.72;
       var A4_HEIGHT_MM = 297;
       var PRINT_MARGIN_Y_MM = 11;
       var PRINT_CONTENT_HEIGHT_MM = A4_HEIGHT_MM - PRINT_MARGIN_Y_MM * 2; // 275mm
       var MM_TO_PX = 96 / 25.4;
+      var ALLOWED_TEMPLATES = { classic: true, executive: true, modern: true };
+      var MAX_PHOTO_FILE_BYTES = 3 * 1024 * 1024;
+      var FORBIDDEN_PATH_KEYS = { __proto__: true, constructor: true, prototype: true };
+
+      function sanitizeTemplate(val) {
+        return typeof val === "string" && Object.prototype.hasOwnProperty.call(ALLOWED_TEMPLATES, val) ? val : "classic";
+      }
+
+      function clampFinite(val, fallback, min, max) {
+        var num = typeof val === "boolean" || val === "" || val == null ? fallback : Number(val);
+        if (!Number.isFinite(num)) num = fallback;
+        return Math.max(min, Math.min(max, num));
+      }
+
+      function escapeJsonForScript(obj) {
+        return JSON.stringify(obj, null, 2)
+          .replace(/</g, "\\u003c")
+          .replace(/>/g, "\\u003e")
+          .replace(/&/g, "\\u0026")
+          .replace(/\u2028/g, "\\u2028")
+          .replace(/\u2029/g, "\\u2029");
+      }
 
       var initialRaw = document.getElementById("resume-data").textContent.trim();
       var initialData = JSON.parse(initialRaw);
@@ -1114,7 +1136,20 @@
       }
 
       function isSafePhotoDataUrl(val) {
-        return typeof val === "string" && /^data:image\/(png|jpeg|jpg|webp|gif);base64,[A-Za-z0-9+/=\s]+$/i.test(val.trim());
+        if (typeof val !== "string") return false;
+        var match = /^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/]+)(={0,2})$/i.exec(val);
+        if (!match) return false;
+        var payload = match[2];
+        var padding = match[3];
+        if (padding) {
+          if ((payload.length + padding.length) % 4 !== 0) return false;
+        } else if (payload.length % 4 === 1) {
+          return false;
+        }
+        var decodedBytes = padding
+          ? ((payload.length + padding.length) * 3) / 4 - padding.length
+          : Math.floor((payload.length * 3) / 4);
+        return decodedBytes > 0 && decodedBytes <= MAX_PHOTO_FILE_BYTES;
       }
 
       function showToast(msg) {
@@ -1139,18 +1174,21 @@
       }
 
       function applyThemeAndLayout() {
-        var meta = state.meta || (state.meta = {});
-        var template = meta.template || "classic";
+        var meta = (state.meta && typeof state.meta === "object") ? state.meta : (state.meta = {});
+        var template = sanitizeTemplate(meta.template);
+        meta.template = template;
         var accent = sanitizeHexColor(meta.accentColor);
         meta.accentColor = accent;
         var rgb = hexToRgb(accent);
-        var fontSizePx = Math.max(MIN_FONT_PX, Math.min(MAX_FONT_PX, Number(meta.fontSizePx || 13.3)));
-        var lineHeight = Math.max(MIN_LINE_HEIGHT, Math.min(MAX_LINE_HEIGHT, Number(meta.lineHeight || 1.52)));
-        var sectionGapPx = Math.max(8, Math.min(20, Number(meta.sectionGapPx || 12)));
-        var itemGapPx = Math.max(5, Math.min(14, Number(meta.itemGapPx || 9)));
-        var padY = Math.max(9, Math.min(16, Number(meta.pagePaddingYmm || 11)));
-        var padX = Math.max(10, Math.min(16, Number(meta.pagePaddingXmm || 13)));
+        var fontSizePx = clampFinite(meta.fontSizePx, 13.3, MIN_FONT_PX, MAX_FONT_PX);
+        var lineHeight = clampFinite(meta.lineHeight, 1.52, MIN_LINE_HEIGHT, MAX_LINE_HEIGHT);
+        var sectionGapPx = clampFinite(meta.sectionGapPx, 12, 8, 20);
+        var itemGapPx = clampFinite(meta.itemGapPx, 9, 5, 14);
+        var padY = clampFinite(meta.pagePaddingYmm, 11, 9, 16);
+        var padX = clampFinite(meta.pagePaddingXmm, 13, 10, 16);
+        var density = Math.round(clampFinite(meta.density, 40, 0, 100));
 
+        meta.density = density;
         meta.fontSizePx = Number(fontSizePx.toFixed(2));
         meta.lineHeight = Number(lineHeight.toFixed(2));
         meta.sectionGapPx = Math.round(sectionGapPx);
@@ -1172,14 +1210,14 @@
         var sheet = document.getElementById("resume-sheet");
         sheet.setAttribute("data-template", template);
 
-        if (meta.docTitle) {
+        if (typeof meta.docTitle === "string" && meta.docTitle) {
           document.title = meta.docTitle;
         }
 
         document.getElementById("template-select").value = template;
         document.getElementById("custom-color").value = accent;
         document.getElementById("photo-toggle").checked = Boolean(meta.showPhoto);
-        document.getElementById("density-range").value = String(meta.density != null ? meta.density : 40);
+        document.getElementById("density-range").value = String(density);
 
         var swatches = document.querySelectorAll(".swatch");
         for (var i = 0; i < swatches.length; i++) {
@@ -1192,9 +1230,11 @@
         var safe = String(text == null ? "" : text)
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
-          .replace(/>/g, "&gt;");
+          .replace(/>/g, "&gt;")
+          .replace(/"/g, "&quot;")
+          .replace(/'/g, "&#39;");
         safe = safe.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>");
-        safe = safe.replace(/(\[待补充[^\]]*\])/g, '<span class="placeholder-token">$1</span>');
+        safe = safe.replace(/(\[待补充[^\]<>]*\])/g, '<span class="placeholder-token">$1</span>');
         return safe;
       }
 
@@ -1219,14 +1259,18 @@
       }
 
       function setByPath(obj, path, value) {
-        var parts = path.split(".");
+        if (!obj || typeof obj !== "object") return;
+        var parts = String(path).split(".");
         var cur = obj;
         for (var i = 0; i < parts.length - 1; i++) {
           var key = parts[i];
-          if (!(key in cur)) return;
+          if (FORBIDDEN_PATH_KEYS[key] || !Object.prototype.hasOwnProperty.call(cur, key)) return;
           cur = cur[key];
+          if (!cur || typeof cur !== "object") return;
         }
-        cur[parts[parts.length - 1]] = value;
+        var lastKey = parts[parts.length - 1];
+        if (FORBIDDEN_PATH_KEYS[lastKey]) return;
+        cur[lastKey] = value;
       }
 
       function makeEditable(tag, className, text, bindPath) {
@@ -1284,8 +1328,9 @@
         secEl.appendChild(buildSectionHead(section, secIdx));
 
         if (section.type === "timeline") {
-          var items = section.items || [];
+          var items = Array.isArray(section.items) ? section.items : [];
           items.forEach(function (item, itemIdx) {
+            if (!item || typeof item !== "object") return;
             var card = document.createElement("div");
             card.className = "entry-card";
 
@@ -1362,7 +1407,8 @@
             secEl.appendChild(card);
           });
         } else if (section.type === "education") {
-          (section.items || []).forEach(function (edu, eduIdx) {
+          (Array.isArray(section.items) ? section.items : []).forEach(function (edu, eduIdx) {
+            if (!edu || typeof edu !== "object") return;
             var card = document.createElement("div");
             card.className = "entry-card";
 
@@ -1395,7 +1441,8 @@
             secEl.appendChild(card);
           });
         } else if (section.type === "skills") {
-          (section.groups || []).forEach(function (grp, grpIdx) {
+          (Array.isArray(section.groups) ? section.groups : []).forEach(function (grp, grpIdx) {
+            if (!grp || typeof grp !== "object") return;
             var row = document.createElement("div");
             row.className = "skill-group";
             if (grp.name) {
@@ -1410,14 +1457,14 @@
             if (template === "modern") {
               var wrap = document.createElement("div");
               wrap.style.marginTop = "3px";
-              (grp.items || []).forEach(function (sk, skIdx) {
+              (Array.isArray(grp.items) ? grp.items : []).forEach(function (sk, skIdx) {
                 wrap.appendChild(makeEditable("span", "skill-pill", sk, "sections." + secIdx + ".groups." + grpIdx + ".items." + skIdx));
               });
               row.appendChild(wrap);
             } else {
               var textWrap = document.createElement("span");
               textWrap.className = "skill-tags";
-              (grp.items || []).forEach(function (sk, skIdx) {
+              (Array.isArray(grp.items) ? grp.items : []).forEach(function (sk, skIdx) {
                 if (skIdx > 0) {
                   var pipe = document.createElement("span");
                   pipe.className = "skill-pipe";
@@ -1433,7 +1480,8 @@
         } else if (section.type === "highlights") {
           var box = document.createElement("div");
           box.className = "highlight-rows";
-          (section.items || section.bullets || []).forEach(function (line, idx) {
+          var highlightList = Array.isArray(section.items) ? section.items : (Array.isArray(section.bullets) ? section.bullets : []);
+          highlightList.forEach(function (line, idx) {
             var row = document.createElement("div");
             row.className = "highlight-row";
             var field = Array.isArray(section.items) ? "items" : "bullets";
@@ -1444,7 +1492,7 @@
         } else {
           var ulCustom = document.createElement("ul");
           ulCustom.className = "bullet-list";
-          (section.bullets || []).forEach(function (b, bIdx) {
+          (Array.isArray(section.bullets) ? section.bullets : []).forEach(function (b, bIdx) {
             var li = document.createElement("li");
             li.appendChild(makeEditable("span", "", b, "sections." + secIdx + ".bullets." + bIdx));
             ulCustom.appendChild(li);
@@ -1456,11 +1504,12 @@
       }
 
       function renderAll() {
+        if (!state || typeof state !== "object") state = deepClone(initialData);
         applyThemeAndLayout();
         var sheet = document.getElementById("resume-sheet");
         sheet.innerHTML = "";
-        var template = (state.meta && state.meta.template) || "classic";
-        var profile = state.profile || {};
+        var template = sanitizeTemplate(state.meta && state.meta.template);
+        var profile = (state.profile && typeof state.profile === "object") ? state.profile : (state.profile = {});
 
         // 1. 头部个人信息区
         var header = document.createElement("header");
@@ -1490,7 +1539,8 @@
 
         var contactRow = document.createElement("div");
         contactRow.className = "contact-row";
-        (profile.contacts || []).forEach(function (c, idx) {
+        (Array.isArray(profile.contacts) ? profile.contacts : []).forEach(function (c, idx) {
+          if (!c || typeof c !== "object") return;
           var item = document.createElement("span");
           item.className = "contact-item";
           if (c.label) {
@@ -1502,7 +1552,8 @@
           item.appendChild(makeEditable("span", "", c.value || "", "profile.contacts." + idx + ".value"));
           contactRow.appendChild(item);
         });
-        (profile.links || []).forEach(function (lk, idx) {
+        (Array.isArray(profile.links) ? profile.links : []).forEach(function (lk, idx) {
+          if (!lk || typeof lk !== "object") return;
           var item = document.createElement("span");
           item.className = "contact-item";
           if (lk.label) {
@@ -1561,7 +1612,8 @@
           colMain.className = "col-main";
 
           if (calloutEl) colMain.appendChild(calloutEl);
-          (state.sections || []).forEach(function (sec, idx) {
+          (Array.isArray(state.sections) ? state.sections : []).forEach(function (sec, idx) {
+            if (!sec || typeof sec !== "object") return;
             var node = renderSection(sec, idx, template);
             if (sec.placement === "sidebar") {
               colSide.appendChild(node);
@@ -1573,7 +1625,8 @@
           body.appendChild(colMain);
         } else {
           if (calloutEl) body.appendChild(calloutEl);
-          (state.sections || []).forEach(function (sec, idx) {
+          (Array.isArray(state.sections) ? state.sections : []).forEach(function (sec, idx) {
+            if (!sec || typeof sec !== "object") return;
             body.appendChild(renderSection(sec, idx, template));
           });
         }
@@ -1712,8 +1765,8 @@
       }
 
       function applyDensityValue(val) {
-        var t = Math.max(0, Math.min(100, Number(val))) / 100;
-        var meta = state.meta;
+        var t = clampFinite(val, 40, 0, 100) / 100;
+        var meta = (state.meta && typeof state.meta === "object") ? state.meta : (state.meta = {});
         meta.density = Math.round(t * 100);
         meta.fontSizePx = Number((MIN_FONT_PX + t * (MAX_FONT_PX - MIN_FONT_PX)).toFixed(2));
         meta.lineHeight = Number((MIN_LINE_HEIGHT + t * (MAX_LINE_HEIGHT - MIN_LINE_HEIGHT)).toFixed(2));
@@ -1779,19 +1832,30 @@
       }
 
       async function exportUpdatedHtml() {
-        var jsonText = JSON.stringify(state, null, 2).replace(/</g, "\\u003c");
-        var dataScript = document.getElementById("resume-data");
-        dataScript.textContent = "\n" + jsonText + "\n  ";
-
+        var jsonText = escapeJsonForScript(state);
         var cloneDoc = document.documentElement.cloneNode(true);
+        var cloneDataScript = cloneDoc.querySelector("#resume-data");
+        if (cloneDataScript) {
+          cloneDataScript.textContent = "\n" + jsonText + "\n  ";
+        }
         var cloneSheet = cloneDoc.querySelector("#resume-sheet");
-        if (cloneSheet) cloneSheet.innerHTML = "";
+        if (cloneSheet) {
+          cloneSheet.innerHTML = "";
+          cloneSheet.setAttribute("data-template", sanitizeTemplate(state.meta && state.meta.template));
+        }
         var cloneGuides = cloneDoc.querySelector("#page-guides");
         if (cloneGuides) cloneGuides.innerHTML = "";
         var cloneToast = cloneDoc.querySelector("#toast");
         if (cloneToast) {
           cloneToast.textContent = "";
           cloneToast.classList.remove("show");
+        }
+        var cloneSaveState = cloneDoc.querySelector("#save-state");
+        if (cloneSaveState) cloneSaveState.textContent = "已同步";
+        var clonePageStatus = cloneDoc.querySelector("#page-status");
+        if (clonePageStatus) {
+          clonePageStatus.classList.remove("good", "warn");
+          clonePageStatus.textContent = "测算中...";
         }
 
         var fullHtml = "<!DOCTYPE html>\n" + cloneDoc.outerHTML;
@@ -1828,7 +1892,7 @@
       }
 
       document.getElementById("template-select").addEventListener("change", function (e) {
-        state.meta.template = e.target.value;
+        state.meta.template = sanitizeTemplate(e.target.value);
         persistLocal();
         renderAll();
       });
@@ -1855,10 +1919,22 @@
 
       document.getElementById("photo-input").addEventListener("change", function (e) {
         var file = e.target.files && e.target.files[0];
+        e.target.value = "";
         if (!file) return;
+        if (file.size > MAX_PHOTO_FILE_BYTES) {
+          showToast("证件照文件过大（请控制在 3MB 以内）");
+          return;
+        }
         var reader = new FileReader();
         reader.onload = function () {
-          state.profile.photo = String(reader.result || "");
+          var dataUrl = String(reader.result || "").trim();
+          if (!isSafePhotoDataUrl(dataUrl)) {
+            showToast("仅支持 PNG、JPG、WebP 或 GIF 格式的本地证件照");
+            return;
+          }
+          state.profile = (state.profile && typeof state.profile === "object") ? state.profile : {};
+          state.meta = (state.meta && typeof state.meta === "object") ? state.meta : {};
+          state.profile.photo = dataUrl;
           state.meta.showPhoto = true;
           persistLocal();
           renderAll();

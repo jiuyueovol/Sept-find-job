@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -96,6 +97,28 @@ class RenderResumeTests(unittest.TestCase):
             renderer.render_resume(output, output)
         self.assertFalse(output.exists())
 
+    def test_missing_input_path_raises_file_not_found(self):
+        output = self.root / "output.html"
+        with self.assertRaises(FileNotFoundError):
+            renderer.render_resume(self.root / "missing.json", output)
+        self.assertFalse(output.exists())
+
+    def test_photo_requires_a_base64_raster_image_data_url(self):
+        output = self.root / "resume.html"
+        for photo in (None, "", *(f"data:image/{kind};base64,aGVsbG8="
+                                 for kind in ("png", "jpeg", "jpg", "webp", "gif"))):
+            with self.subTest(photo=photo):
+                renderer.render_resume({"profile": {"photo": photo}}, output)
+                self.assertEqual(renderer.extract_resume_data(output)["profile"]["photo"], photo)
+        previous = output.read_bytes()
+        for photo in (False, 0, [], {}, "https://example.invalid/photo.png", "javascript:alert(1)",
+                      "data:image/svg+xml;base64,PHN2Zz4=", "data:image/png;base64,",
+                      "data:image/png;base64,A", "data:image/png;base64,AAAA=", "data:image/png;base64,AA%3D%3D",
+                      "data:image/png;base64,AAAA\n"):
+            with self.subTest(photo=photo), self.assertRaisesRegex(ValueError, "profile.photo"):
+                renderer.render_resume({"profile": {"photo": photo}}, output)
+        self.assertEqual(output.read_bytes(), previous)
+
     def test_rejects_non_object_sections_without_overwriting_or_registering(self):
         output = self.root / "resume.html"
         output.write_text("已有简历", encoding="utf-8")
@@ -171,6 +194,27 @@ class RenderResumeTests(unittest.TestCase):
                 self.assertEqual(renderer.scan_materials_dir(path)["files"], [])
                 self.assertEqual(renderer.scan_materials_dir(path)["count"], 0)
 
+    def test_scanner_excludes_credential_directories_and_files(self):
+        for directory in (".ssh", ".AWS", ".gnupg", ".kube", ".docker", ".job-skills"):
+            nested = self.root / directory / "nested"
+            nested.mkdir(parents=True)
+            (nested / "readme.txt").touch()
+            self.assertEqual(renderer.scan_materials_dir(nested)["files"], [])
+        for name in ("prod.ENV", "trust.jks", "app.keystore", "vault.kdbx", "client.ovpn", "putty.ppk",
+                     "auth.p8", "auth.pk8", ".envrc", ".npmrc", ".pypirc", ".netrc", ".git-credentials",
+                     ".htpasswd", ".pgpass", "myApiKey.txt", "my_api_key.md", "my-api-key.txt",
+                     "backup_private_key.json", "backup-privatekey.txt"):
+            (self.root / name).touch()
+        for name in ("project.env.example", "readme.txt"):
+            (self.root / name).touch()
+        self.assertEqual(renderer.scan_materials_dir(self.root)["files"], ["project.env.example", "readme.txt"])
+        custom_home = self.root / "custom-data-home"
+        custom_home.mkdir()
+        (custom_home / "config.json").write_text('{"providers":{}}', encoding="utf-8")
+        with patch.dict(os.environ, {"SEPT_FIND_JOB_HOME": str(custom_home)}):
+            self.assertEqual(renderer.scan_materials_dir(custom_home)["files"], [])
+            self.assertEqual(renderer.scan_materials_dir(self.root)["files"], ["project.env.example", "readme.txt"])
+
     def test_scanner_ignores_symlink_file_and_directory(self):
         materials = self.root / "materials"
         outside = self.root / "outside"
@@ -221,6 +265,112 @@ class RenderResumeTests(unittest.TestCase):
         (materials / "案例.md").touch()
         self.assertEqual(self.cli("scan-materials", str(materials))["files"], ["案例.md"])
         self.assertIn("无法处理", self.cli("extract", str(source), code=1)["error"])
+
+    def test_templates_include_frontend_security_hardening(self):
+        node = shutil.which("node")
+        for filename in renderer.TEMPLATES.values():
+            html = (renderer.TEMPLATE_DIR / filename).read_text(encoding="utf-8")
+            with self.subTest(template=filename):
+                self.assertIn('accept="image/png,image/jpeg,image/webp,image/gif"', html)
+                for marker in (
+                    "FORBIDDEN_PATH_KEYS",
+                    "Object.prototype.hasOwnProperty.call",
+                    "escapeJsonForScript",
+                    "clampFinite",
+                    "sanitizeTemplate",
+                    "MAX_PHOTO_FILE_BYTES",
+                    "isSafePhotoDataUrl(dataUrl)",
+                    "cloneDataScript.textContent",
+                ):
+                    self.assertIn(marker, html)
+                scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S)
+                self.assertEqual(len(scripts), 2)
+                app_script = scripts[1]
+                if node:
+                    script_file = self.root / f"{Path(filename).stem}.js"
+                    script_file.write_text(app_script, encoding="utf-8")
+                    check = subprocess.run([node, "--check", str(script_file)], capture_output=True, timeout=15)
+                    self.assertEqual(check.returncode, 0, check.stderr.decode("utf-8", errors="replace"))
+        if node:
+            classic_script = self.root / "classic-single.js"
+            harness_file = self.root / "harness.js"
+            harness_file.write_text(
+                "const fs = require('fs');\n"
+                "const vm = require('vm');\n"
+                "const assert = require('assert');\n"
+                "const src = fs.readFileSync(process.argv[2], 'utf8');\n"
+                "const parts = [\n"
+                "  'const ALLOWED_TEMPLATES = { classic: true, executive: true, modern: true };',\n"
+                "  'const MAX_PHOTO_FILE_BYTES = 3 * 1024 * 1024;',\n"
+                "  'const FORBIDDEN_PATH_KEYS = { __proto__: true, constructor: true, prototype: true };',\n"
+                "];\n"
+                "for (const name of ['sanitizeTemplate', 'clampFinite', 'escapeJsonForScript', 'isSafePhotoDataUrl', 'formatEditableHtml', 'setByPath']) {\n"
+                "  const m = src.match(new RegExp('function ' + name + '[\\\\s\\\\S]*?\\\\n      \\\\}'));\n"
+                "  assert(m, 'missing ' + name);\n"
+                "  parts.push(m[0]);\n"
+                "}\n"
+                "parts.push('module.exports = { sanitizeTemplate, clampFinite, escapeJsonForScript, isSafePhotoDataUrl, formatEditableHtml, setByPath };');\n"
+                "const ctx = { module: { exports: {} } };\n"
+                "vm.runInNewContext(parts.join('\\n'), ctx);\n"
+                "const h = ctx.module.exports;\n"
+                "assert.strictEqual(h.sanitizeTemplate('modern'), 'modern');\n"
+                "assert.strictEqual(h.sanitizeTemplate('toString'), 'classic');\n"
+                "assert.strictEqual(h.sanitizeTemplate('constructor'), 'classic');\n"
+                "assert.strictEqual(h.sanitizeTemplate('evil\" onclick=x'), 'classic');\n"
+                "assert.strictEqual(h.clampFinite('NaN', 13.3, 13.0, 14.8), 13.3);\n"
+                "assert.strictEqual(h.clampFinite(true, 13.3, 13.0, 14.8), 13.3);\n"
+                "assert.strictEqual(h.isSafePhotoDataUrl('data:image/png;base64,aGVsbG8='), true);\n"
+                "assert.strictEqual(h.isSafePhotoDataUrl('data:image/png;base64,' + 'A'.repeat(4 * 1024 * 1024)), true);\n"
+                "assert.strictEqual(h.isSafePhotoDataUrl('data:image/png;base64,' + 'A'.repeat(4 * 1024 * 1024) + 'AA=='), false);\n"
+                "assert.strictEqual(h.isSafePhotoDataUrl('data:image/png;base64,A'), false);\n"
+                "assert.strictEqual(h.isSafePhotoDataUrl('data:image/png;base64,AAAA='), false);\n"
+                "assert.strictEqual(h.isSafePhotoDataUrl('data:image/svg+xml;base64,PHN2Zz4='), false);\n"
+                "assert.strictEqual(h.isSafePhotoDataUrl('data:image/png;base64,AAAA\\n'), false);\n"
+                "const escaped = h.escapeJsonForScript({ s: '</script>&>\\u2028\\u2029' });\n"
+                "assert(!escaped.includes('<') && !escaped.includes('>') && !escaped.includes('&'));\n"
+                "assert(escaped.includes('\\\\u2028') && escaped.includes('\\\\u2029'));\n"
+                "const htmlOut = h.formatEditableHtml('<img src=x onerror=\"alert(1)\"> **a[待补充b**c]');\n"
+                "assert(!htmlOut.includes('<img') && htmlOut.includes('&quot;'));\n"
+                "assert(!htmlOut.includes('<span class=\"placeholder-token\">[待补充b</strong>'));\n"
+                "const obj = { profile: { name: 'A' } };\n"
+                "h.setByPath(obj, '__proto__.polluted', 'yes');\n"
+                "h.setByPath(obj, 'constructor.prototype.polluted', 'yes');\n"
+                "assert.strictEqual(({}).polluted, undefined);\n"
+                "h.setByPath(obj, 'profile.name', 'B');\n"
+                "assert.strictEqual(obj.profile.name, 'B');\n",
+                encoding="utf-8",
+            )
+            run = subprocess.run([node, str(harness_file), str(classic_script)], capture_output=True, timeout=15)
+            self.assertEqual(run.returncode, 0, run.stderr.decode("utf-8", errors="replace"))
+
+
+    def test_register_prevalidation_prevents_overwriting_output_on_invalid_home(self):
+        repo = self.root / "repo"
+        repo.mkdir()
+        (repo / ".git").mkdir()
+        output = self.root / "keep.html"
+        output.write_text("保留原内容", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Git"):
+            renderer.render_resume({"profile": {"name": "陈林"}}, output, register=True, home=repo / "data")
+        self.assertEqual(output.read_text(encoding="utf-8"), "保留原内容")
+        # Output pointing to resume_registry.json or home pointing to a regular file must fail before writing.
+        self.home.mkdir()
+        reg_file = self.home / "resume_registry.json"
+        reg_file.write_text('{"resumes":[]}', encoding="utf-8")
+        with self.assertRaises(ValueError):
+            renderer.render_resume({"profile": {"name": "陈林"}}, reg_file, register=True, home=self.home)
+        self.assertEqual(reg_file.read_text(encoding="utf-8"), '{"resumes":[]}')
+        file_home = self.root / "not-a-dir"
+        file_home.write_text("file", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            renderer.render_resume({"profile": {"name": "陈林"}}, output, register=True, home=file_home)
+        self.assertEqual(output.read_text(encoding="utf-8"), "保留原内容")
+        # Exact 3 MiB photo limit matches frontend.
+        exact_3mib = "data:image/png;base64," + "A" * (4 * 1024 * 1024)
+        over_3mib = exact_3mib + "AA=="
+        renderer.render_resume({"profile": {"photo": exact_3mib}}, output)
+        with self.assertRaisesRegex(ValueError, "profile.photo"):
+            renderer.render_resume({"profile": {"photo": over_3mib}}, output)
 
 
 if __name__ == "__main__":

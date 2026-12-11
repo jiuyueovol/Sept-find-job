@@ -7,9 +7,9 @@ import re
 import unicodedata
 
 if __package__:
-    from ._storage import print_json
+    from ._storage import parse_json, print_json
 else:
-    from _storage import print_json
+    from _storage import parse_json, print_json
 
 
 _DEFAULT_OPENING = re.compile(r"HR您好，我做(?:了|过)")
@@ -339,9 +339,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     try:
-        with args.input.open(encoding="utf-8-sig") as file:
-            data = json.load(file)
-    except (OSError, ValueError):
+        data = parse_json(args.input.expanduser().read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError, RuntimeError):
         result = _result([_issue("error", "invalid_input", "无法读取输入文件或解析 UTF-8 JSON。")])
     else:
         result = validate_batch(data) if isinstance(data, list) else validate_outreach(data)

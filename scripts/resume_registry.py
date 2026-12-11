@@ -7,23 +7,31 @@ from pathlib import Path
 from uuid import uuid4
 
 if __package__:
-    from ._storage import data_home, file_lock, print_json, read_object, write_json
+    from ._storage import data_home, file_lock, print_json, read_object, validate_outside_git, write_json
 else:
-    from _storage import data_home, file_lock, print_json, read_object, write_json
+    from _storage import data_home, file_lock, print_json, read_object, validate_outside_git, write_json
 
 
 RESUME_LIMIT = 3
+OPTIONAL_TEXT_FIELDS = ("title", "track", "target_company", "template", "created_at", "updated_at")
 LIMIT_MESSAGE = "主流招聘平台最多可同时上传三份简历，数量越多后期越不好找，且需要频繁删除和上传"
 
 
 def _path(home):
-    return data_home(home) / "resume_registry.json"
+    return data_home(home, resolve=False) / "resume_registry.json"
 
 
 def _read(path):
     records = read_object(path).get("resumes", [])
     if not isinstance(records, list) or any(not isinstance(record, dict) for record in records):
         raise ValueError("简历台账的 resumes 应为对象列表")
+    for record in records:
+        for field in ("id", "file_path"):
+            if not isinstance(record.get(field), str):
+                raise ValueError(f"简历台账记录必须包含文本字段 {field}")
+        for field in OPTIONAL_TEXT_FIELDS:
+            if field in record and not isinstance(record[field], str):
+                raise ValueError(f"简历台账记录的 {field} 必须为文本")
     return records
 
 
@@ -74,10 +82,41 @@ def _timestamp():
     return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
+def _metadata(**fields):
+    metadata = {}
+    for field, value in fields.items():
+        if value is not None:
+            if not isinstance(value, str):
+                raise ValueError(f"{field} 必须为文本")
+            metadata[field] = value.strip()
+    return metadata
+
+
+def validate_registration(file_path, title=None, track=None, target_company=None, template=None, *, home=None):
+    """Validate registry location, parameters, and existing store before writing a resume."""
+    path = _path(home)
+    _metadata(title=title, track=track, target_company=target_company, template=template)
+    resolved_output = _file_path(file_path)
+    validate_outside_git(path)
+    lock_path = path.with_name(path.name + ".lock")
+    for reserved in (path, lock_path, path.parent):
+        if _same_path(str(reserved.resolve()), resolved_output):
+            raise ValueError("简历输出路径不能覆盖台账数据文件或目录")
+    for ancestor in (path.parent, *path.parent.parents):
+        if ancestor.exists():
+            if not ancestor.is_dir():
+                raise ValueError("简历台账目录不可用")
+            break
+    if path.exists():
+        _read(path)
+
+
 def register_resume(file_path, title=None, track=None, target_company=None, template=None, *, home=None):
     """Register an output path; re-registering that path refreshes the existing record."""
     path = _path(home)
+    metadata = _metadata(title=title, track=track, target_company=target_company, template=template)
     file_path = _file_path(file_path)
+    validate_outside_git(path)
     with file_lock(path):
         records = _read(path)
         record = next((item for item in records if _same_path(item["file_path"], file_path)), None)
@@ -86,13 +125,10 @@ def register_resume(file_path, title=None, track=None, target_company=None, temp
             record = {"id": uuid4().hex, "file_path": file_path, "created_at": timestamp,
                       "title": Path(file_path).stem, "track": "", "target_company": "", "template": ""}
             records.append(record)
-        for field, value in (("title", title), ("track", track), ("target_company", target_company),
-                             ("template", template)):
-            if value is not None:
-                record[field] = value.strip()
+        record.update(metadata)
         record["updated_at"] = timestamp
         write_json(path, {"resumes": records})
-        return {"resume": record, **_summary(records, record["track"])}
+        return {"resume": record, **_summary(records, record.get("track", ""))}
 
 
 def list_resumes(*, home=None):
@@ -102,7 +138,11 @@ def list_resumes(*, home=None):
 
 def update_resume(resume_id, *, file_path=None, title=None, track=None,
                   target_company=None, template=None, home=None):
+    if not isinstance(resume_id, str):
+        raise ValueError("resume_id 必须为文本")
     path = _path(home)
+    metadata = _metadata(title=title, track=track, target_company=target_company, template=template)
+    validate_outside_git(path)
     with file_lock(path):
         records = _read(path)
         record = next((item for item in records if item["id"] == resume_id), None)
@@ -113,18 +153,16 @@ def update_resume(resume_id, *, file_path=None, title=None, track=None,
             if any(item is not record and _same_path(item["file_path"], file_path) for item in records):
                 raise ValueError("该文件路径已有简历记录")
             record["file_path"] = file_path
-        for field, value in (("title", title), ("track", track), ("target_company", target_company),
-                             ("template", template)):
-            if value is not None:
-                record[field] = value.strip()
+        record.update(metadata)
         record["updated_at"] = _timestamp()
         write_json(path, {"resumes": records})
-        return {"resume": record, **_summary(records, record["track"])}
+        return {"resume": record, **_summary(records, record.get("track", ""))}
 
 
 def delete_resume(resume_id, *, home=None):
     """Remove a registry entry by ID."""
     path = _path(home)
+    validate_outside_git(path)
     if not path.exists():
         return {"deleted": False, **_summary([])}
     with file_lock(path):
@@ -138,7 +176,7 @@ def delete_resume(resume_id, *, home=None):
 
 def suggest_masters(track="", *, limit=RESUME_LIMIT, home=None):
     """Return up to limit recent resumes, one per track, requested track first."""
-    if not isinstance(limit, int) or limit < 0:
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit < 0:
         raise ValueError("推荐数量应为非负整数")
     return _masters(_read(_path(home)), track, limit)
 
@@ -176,7 +214,7 @@ def main(argv=None):
             result = {"suggested_masters": suggest_masters(args.track, limit=args.limit)}
         else:
             result = list_resumes()
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RuntimeError):
         print_json({"error": "无法操作简历台账，请检查参数与台账文件。"})
         return 1
     print_json(result)

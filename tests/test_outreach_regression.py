@@ -169,12 +169,15 @@ class OutreachCLITests(unittest.TestCase):
     def setUp(self):
         self.directory = Path(temporary_directory(self))
 
-    def run_cli(self, data, *, raw=False):
+    def run_cli(self, data, *, raw=False, use_home_path=False):
         input_file = self.directory / "岗位输入.json"
         input_file.write_text(data if raw else json.dumps(data, ensure_ascii=False), encoding="utf-8")
+        input_arg = f"~/{input_file.name}" if use_home_path else str(input_file)
+        env = {**os.environ, "PYTHONIOENCODING": "ascii", "HOME": str(self.directory),
+               "USERPROFILE": str(self.directory)}
         process = subprocess.run(
-            [sys.executable, str(CLI), "validate", "--input", str(input_file)],
-            cwd=self.directory, env={**os.environ, "PYTHONIOENCODING": "ascii"}, capture_output=True, check=False,
+            [sys.executable, str(CLI), "validate", "--input", input_arg],
+            cwd=self.directory, env=env, capture_output=True, check=False,
             timeout=15,
         )
         stderr_lines = [
@@ -210,6 +213,11 @@ class OutreachCLITests(unittest.TestCase):
         code, result, _ = self.run_cli("{", raw=True)
         self.assertEqual(code, 1)
         self.assertEqual(result["issues"][0]["code"], "invalid_input")
+
+    def test_input_path_expands_home_directory(self):
+        code, result, _ = self.run_cli(local_project(), use_home_path=True)
+        self.assertEqual(code, 0)
+        self.assertEqual(result, {"ok": True, "issues": []})
 
 
 if __name__ == "__main__":

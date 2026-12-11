@@ -11,9 +11,11 @@ from urllib.parse import unquote, urljoin, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 if __package__:
-    from .config_manager import _endpoint_parts, _request_endpoint, _validate_header
+    from ._storage import parse_json
+    from .config_manager import _endpoint_parts, _origin_from_parts, _request_endpoint, _validate_header
 else:
-    from config_manager import _endpoint_parts, _request_endpoint, _validate_header
+    from _storage import parse_json
+    from config_manager import _endpoint_parts, _origin_from_parts, _request_endpoint, _validate_header
 
 
 TOOL_NAMES = (
@@ -28,6 +30,7 @@ COMPANY_PARAMETERS = ("companyname", "enterprisename", "entname", "searchkey", "
                       "company", "name", "query", "key", "企业名称", "公司名称")
 PROTOCOL = "2025-06-18"
 MAX_RESPONSE = 2 * 1024 * 1024
+MAX_NESTING_DEPTH = 32
 QUOTA_EXHAUSTION = re.compile(
     r"(?<![a-z])(?:quota|credits?|points?)(?:[\s_-]+(?:has|have|been|is|are|already|was|were|fully))*"
     r"[\s_-]+(?:exhausted|depleted|exceeded|reached|used[\s_-]+up)(?![a-z])|"
@@ -84,45 +87,52 @@ def _quota_in_message(value):
         return False
     if value.strip().strip(".!。！").casefold() in BARE_QUOTA_ERRORS:
         return True
-    for match in QUOTA_EXHAUSTION.finditer(value):
-        if not re.search(r"(?:\bnot\s+|未|未曾|没有|尚未)$", value[:match.start()], re.IGNORECASE):
+    collapsed = re.sub(r"[ \t]+", " ", value)
+    for match in QUOTA_EXHAUSTION.finditer(collapsed):
+        prefix = collapsed[max(0, match.start() - 16):match.start()]
+        if not re.search(r"(?:\bnot\s+|未|未曾|没有|尚未)$", prefix, re.IGNORECASE):
             return True
     return False
 
 
-def check_quota(value):
+def check_quota(value, *, depth=0):
     """Raise on quota errors in provider envelopes without scanning business fields."""
+    if depth > MAX_NESTING_DEPTH:
+        return
     if isinstance(value, str) and _quota_in_message(value):
         raise QuotaExhausted()
     if isinstance(value, list):
         for item in value:
-            check_quota(item)
+            check_quota(item, depth=depth + 1)
         return
     if not isinstance(value, dict):
         return
     for field, item in value.items():
         field = _key(field)
         if field in STATUS_FIELDS:
-            if str(item) in {"402", "429"} or _quota_in_message(item):
+            if ((isinstance(item, int) and item in (402, 429)) or
+                (isinstance(item, str) and item in {"402", "429"}) or _quota_in_message(item)):
                 raise QuotaExhausted()
         elif field in MESSAGE_FIELDS or field in {"error", "errors"}:
-            check_quota(item)
+            check_quota(item, depth=depth + 1)
         elif field == "content" and isinstance(item, list):
             for block in item:
                 if isinstance(block, dict) and block.get("type") == "text":
                     text = block.get("text", "")
                     if isinstance(text, str):
-                        check_quota_body(text)
+                        check_quota_body(text, depth=depth + 1)
         elif field in {"result", "data", "structuredcontent", "response"}:
-            check_quota(item)
+            check_quota(item, depth=depth + 1)
 
 
-def check_quota_body(body):
+def check_quota_body(body, *, depth=0):
+    if depth > MAX_NESTING_DEPTH:
+        return
     try:
-        value = json.loads(body)
+        value = parse_json(body)
     except ValueError:
         value = body
-    check_quota(value)
+    check_quota(value, depth=depth)
 
 
 def _http_error(status, response):
@@ -165,7 +175,7 @@ def _sse_events(response, timeout):
         total += len(line)
         if total > MAX_RESPONSE:
             raise ProviderError("MCP 响应过大")
-        line = line.decode("utf-8").rstrip("\r\n")
+        line = line.decode("utf-8", errors="replace").rstrip("\r\n")
         if not line:
             if data:
                 yield event, "\n".join(data)
@@ -181,7 +191,7 @@ def _sse_response(events, request_id):
     for event, data in events:
         if event != "endpoint":
             try:
-                value = json.loads(data)
+                value = parse_json(data)
             except ValueError:
                 check_quota(data)
                 continue
@@ -221,12 +231,15 @@ class _Client:
         self.stream = _sse_events(response, self.timeout)
         for event, data in self.stream:
             if event == "endpoint":
-                url = urljoin(self.endpoint, data)
-                origin = urlsplit(self.endpoint)
-                target = _endpoint_parts(url)
-                if origin.scheme != target.scheme or origin.netloc != target.netloc:
+                try:
+                    target = _endpoint_parts(urljoin(self.endpoint, data))
+                except ValueError as error:
+                    raise ProviderError("MCP SSE 消息地址无效") from error
+                if target.username is not None or target.password is not None:
+                    raise ProviderError("MCP SSE 消息地址不能包含用户凭据")
+                if _origin_from_parts(urlsplit(self.endpoint)) != _origin_from_parts(target):
                     raise ProviderError("MCP SSE 消息地址与配置的端点不同源")
-                self.messages_url = url
+                self.messages_url = urlunsplit(target._replace(fragment=""))
                 return
             check_quota(data)
         raise ProviderError("MCP SSE 未提供消息地址")
@@ -240,11 +253,17 @@ class _Client:
             payload["id"] = self.request_id
         encoded = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         with closing(self.open(self.messages_url, "POST", encoded)) as response:
-            if notification:
-                return None
-            session = response.headers.get("Mcp-Session-Id")
+            session = response.headers.get("Mcp-Session-Id", "")
+            if not isinstance(session, str):
+                raise ProviderError("MCP 会话 ID 响应头无效")
+            try:
+                _validate_header("Mcp-Session-Id", session)
+            except ValueError as error:
+                raise ProviderError("MCP 会话 ID 响应头无效") from error
             if session:
                 self.headers["mcp-session-id"] = session
+            if notification:
+                return None
             if self.stream is not None:
                 value = _sse_response(self.stream, self.request_id)
             elif response.headers.get("Content-Type", "").lower().startswith("text/event-stream"):
@@ -254,7 +273,7 @@ class _Client:
                 if len(body) > MAX_RESPONSE:
                     raise ProviderError("MCP 响应过大")
                 try:
-                    value = json.loads(body)
+                    value = parse_json(body.decode("utf-8"))
                 except ValueError:
                     check_quota(body.decode("utf-8", errors="replace"))
                     raise ProviderError("MCP 响应不是有效 JSON") from None
@@ -285,24 +304,42 @@ class _Client:
             raise
         if not isinstance(result, dict):
             raise ProviderError("MCP 初始化响应无效")
-        self.headers["mcp-protocol-version"] = result.get("protocolVersion") or PROTOCOL
+        version = result.get("protocolVersion")
+        if version is None or version == "":
+            version = PROTOCOL
+        if not isinstance(version, str):
+            raise ProviderError("MCP 协议版本无效")
+        try:
+            _validate_header("MCP-Protocol-Version", version)
+        except ValueError as error:
+            raise ProviderError("MCP 协议版本无效") from error
+        self.headers["mcp-protocol-version"] = version
         self.rpc("notifications/initialized", notification=True)
 
 
 def _tool_arguments(tool, company_name):
     schema = tool.get("inputSchema", {})
+    if not isinstance(schema, dict):
+        return None
     properties = schema.get("properties", {})
+    required = schema.get("required", [])
+    if not isinstance(properties, dict) or not isinstance(required, list):
+        return None
+    if any(not isinstance(name, str) for name in properties):
+        return None
     keys = {_key(name): name for name in properties}
     company_key = next((keys[key] for key in COMPANY_PARAMETERS if key in keys), None)
-    if company_key is None:
+    if company_key is None or not isinstance(properties[company_key], dict):
         return None
     arguments = {company_key: company_name}
-    for required in schema.get("required", []):
-        if required not in arguments:
-            default = properties.get(required, {}).get("default")
+    for name in required:
+        if not isinstance(name, str) or not isinstance(properties.get(name), dict):
+            return None
+        if name not in arguments:
+            default = properties[name].get("default")
             if default is None:
                 return None
-            arguments[required] = default
+            arguments[name] = default
     return arguments
 
 

@@ -1,3 +1,4 @@
+from contextlib import ExitStack
 from datetime import date, datetime, timedelta
 from email.message import Message
 from http.client import BadStatusLine, IncompleteRead
@@ -11,7 +12,7 @@ import unittest
 from unittest.mock import Mock, patch
 from urllib.error import HTTPError, URLError
 
-from scripts import company_lookup as lookup
+from scripts import _mcp, company_lookup as lookup
 from scripts import config_manager as config
 from _fixtures import temporary_directory
 
@@ -338,6 +339,69 @@ class CompanyLookupTests(unittest.TestCase):
         self.assertIn(missing.name, message)
         self.assertFalse(self.home.exists())
 
+    def test_cli_jd_file_expands_home_directory(self):
+        root = Path(self.temp)
+        jd = root / "岗位.txt"
+        jd.write_text("面试后收取培训费", encoding="utf-8-sig")
+        env = {**os.environ, "SEPT_FIND_JOB_HOME": str(self.home), "HOME": str(root),
+               "USERPROFILE": str(root)}
+        result = subprocess.run([sys.executable, str(ROOT / "scripts/company_lookup.py"), "lookup",
+                                 "--company", COMPANY, "--jd-file", f"~/{jd.name}"],
+                                env=env, cwd=root, capture_output=True, check=True, timeout=15)
+        self.assertTrue(json.loads(result.stdout)["risk_assessment"]["should_skip_outreach"])
+
+    def test_cache_mutations_refuse_checkout_before_creating_lock(self):
+        (Path(self.temp) / ".git").write_text("gitdir: elsewhere", encoding="utf-8")
+        path = self.home / "cache" / "companies.json"
+        key = lookup.company_name_key(COMPANY)
+        with self.assertRaisesRegex(ValueError, "Git"):
+            lookup._save_to_cache(path, key, "qixin", {"name": COMPANY}, DAY.timestamp())
+        self.assertFalse(self.home.exists())
+        path.parent.mkdir(parents=True)
+        original = json.dumps({key: {"source": "qixin", "company_data": {"name": COMPANY}}})
+        path.write_text(original, encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "Git"):
+            lookup.clear_cache(home=self.home)
+        self.assertEqual(path.read_text(encoding="utf-8"), original)
+        self.assertFalse(path.with_suffix(".json.lock").exists())
+
+    def test_cache_timestamp_must_be_finite_and_not_boolean(self):
+        path = self.home / "companies.json"
+        path.parent.mkdir()
+        for cached_at in (True, False, float("nan"), float("inf"), float("-inf"), 10**400, "1", 1):
+            with self.subTest(cached_at=cached_at):
+                entry = {"source": "qixin", "company_data": {"name": COMPANY}, "cached_at": cached_at}
+                path.write_text(json.dumps({"company": entry}), encoding="utf-8")
+                result = lookup._cached_company(path, "company", 2, 60)
+                self.assertEqual(result, entry if type(cached_at) is int and cached_at == 1 else None)
+
+    def test_lookup_rejects_nonfinite_or_boolean_limits(self):
+        for field in ("cache_ttl_days", "timeout"):
+            for value in (True, False, float("nan"), float("inf"), float("-inf"), -1, "1", 10**400):
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    self.lookup(**{field: value})
+        for fields in ({"timeout": 0}, {"cache_ttl_days": 10**20}):
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.lookup(**fields)
+        self.assertFalse(self.home.exists())
+
+    def test_matching_payload_depth_limit_and_provider_fallback(self):
+        leaf = {"name": COMPANY}
+        value = leaf
+        for _ in range(32):
+            value = {"result": value}
+        self.assertEqual(lookup._matching_payload(value, COMPANY), (leaf, False))
+        self.assertEqual(lookup._matching_payload({"result": value}, COMPANY), (None, False))
+        brackets = sys.getrecursionlimit() + 10
+        self.assertEqual(lookup._matching_payload("[" * brackets + "]" * brackets, COMPANY), (None, False))
+        cycle = []
+        cycle.append(cycle)
+        self.configure("qichacha", "qixin")
+        fetcher = Mock(side_effect=[cycle, leaf])
+        result = self.lookup(fetcher=fetcher)
+        self.assertEqual(result["source"], "qixin")
+        self.assertEqual(result["company_data"], leaf)
+
     def test_streamable_mcp_auth_schema_pagination_session_and_content(self):
         endpoint = "https://example.invalid/custom/mcp?token=url-auth"
         config.set_provider("qichacha", api_key="header-auth", endpoint=endpoint,
@@ -433,7 +497,167 @@ class CompanyLookupTests(unittest.TestCase):
         self.assertEqual(result["exhausted_providers"], ["qixin"])
 
 
+class McpSafetyTests(unittest.TestCase):
+    def test_rpc_validates_session_id_before_reusing_it(self):
+        for session in (False, 0, 42, None, b"session", "bad\r\nheader", "nonascii-会话", "session-123"):
+            with self.subTest(session=session):
+                response = Response(json.dumps(rpc_response(1, {"ok": True})).encode())
+                response.headers = {"Mcp-Session-Id": session}
+                client = _mcp._Client("https://example.invalid/mcp", {}, Mock(return_value=response), 1)
+                if session == "session-123":
+                    self.assertEqual(client.rpc("tools/list"), {"ok": True})
+                    self.assertEqual(client.headers["mcp-session-id"], session)
+                else:
+                    with self.assertRaises(_mcp.ProviderError):
+                        client.rpc("tools/list")
+                    self.assertNotIn("mcp-session-id", client.headers)
+
+    def test_initialize_validates_protocol_version_before_notification(self):
+        for version in (False, 0, 123, [], {}, "bad\r\nheader", "非ASCII", None, "", "2025-03-26"):
+            with self.subTest(version=version), ExitStack() as stack:
+                result = {"protocolVersion": version}
+                response = Response(json.dumps(rpc_response(1, result)).encode())
+                transport = Mock(side_effect=[response, Response()])
+                client = _mcp._Client("https://example.invalid/mcp", {}, transport, 1)
+                if version in (None, "", "2025-03-26"):
+                    client.initialize(stack)
+                    self.assertEqual(transport.call_count, 2)
+                    notification = transport.call_args.args[0]
+                    self.assertEqual(notification.get_header("Mcp-protocol-version"), version or _mcp.PROTOCOL)
+                else:
+                    with self.assertRaises(_mcp.ProviderError):
+                        client.initialize(stack)
+                    self.assertEqual(transport.call_count, 1)
+
+    def test_sse_normalizes_origin_and_removes_fragment(self):
+        for endpoint, target, expected in (
+            ("https://example.invalid/sse", "https://EXAMPLE.invalid:443/messages?session=1#fragment",
+             "https://EXAMPLE.invalid:443/messages?session=1"),
+            ("http://localhost:80/sse", "http://LOCALHOST/messages#fragment", "http://LOCALHOST/messages"),
+            ("https://example.invalid:9443/sse", "/messages?session=1#fragment",
+             "https://example.invalid:9443/messages?session=1"),
+        ):
+            with self.subTest(target=target), ExitStack() as stack:
+                event = f"event: endpoint\ndata: {target}\n\n".encode()
+                client = _mcp._Client(endpoint, {}, Mock(return_value=Response(event)), 1)
+                client.connect_sse(stack)
+                self.assertEqual(client.messages_url, expected)
+
+    def test_sse_rejects_invalid_cross_origin_or_credentialed_targets(self):
+        endpoint = "https://localhost/sse"
+        for target in ("https://[broken", "https://localhost:invalid/messages", "https://other.invalid/messages",
+                       "https://localhost:444/messages", "http://localhost/messages", "file:///messages",
+                       "https://@localhost/messages", "https://user@localhost/messages",
+                       "https://:pass@localhost/messages"):
+            with self.subTest(target=target), ExitStack() as stack:
+                event = f"event: endpoint\ndata: {target}\n\n".encode()
+                transport = Mock(return_value=Response(event))
+                client = _mcp._Client(endpoint, {}, transport, 1)
+                with self.assertRaises(_mcp.ProviderError):
+                    client.connect_sse(stack)
+                self.assertEqual(client.messages_url, endpoint)
+                self.assertEqual(transport.call_count, 1)
+
+    def test_sse_replaces_invalid_utf8_and_keeps_reading_events(self):
+        response = Response(b"data: broken \xff\r\n\r\nevent: endpoint\r\ndata: /messages\r\n\r\n")
+        self.assertEqual(list(_mcp._sse_events(response, 1)),
+                         [("message", "broken \ufffd"), ("endpoint", "/messages")])
+
+    def test_quota_walk_caps_depth_in_lists_dicts_and_embedded_json(self):
+        value = {"error": "quota exhausted"}
+        for _ in range(31):
+            value = {"result": value}
+        with self.assertRaises(_mcp.QuotaExhausted):
+            _mcp.check_quota(value)
+        _mcp.check_quota([value])
+        _mcp.check_quota({"content": [{"type": "text", "text": json.dumps(value)}]})
+        cycle = {"result": []}
+        cycle["result"].append(cycle)
+        _mcp.check_quota(cycle)
+        brackets = sys.getrecursionlimit() + 10
+        body = "[" * brackets + "]" * brackets
+        _mcp.check_quota_body(body)
+        transport = Mock(return_value=Response(body.encode()))
+        client = _mcp._Client("https://example.invalid/mcp", {}, transport, 1)
+        with self.assertRaises(_mcp.ProviderError):
+            client.rpc("tools/list")
+
+    def test_malformed_tool_schemas_fall_through_to_next_company_tool(self):
+        valid = company_tool("company_info", "companyName")
+        valid["inputSchema"]["properties"]["format"] = {"default": "summary"}
+        valid["inputSchema"]["required"].append("format")
+        properties = {"searchKey": {"type": "string"}}
+        for schema in (None, [], {"properties": None}, {"properties": []}, {"properties": properties, "required": None},
+                       {"properties": properties, "required": {}}, {"properties": properties, "required": [[]]},
+                       {"properties": {"searchKey": None}, "required": ["searchKey"]},
+                       {"properties": {**properties, "format": []}, "required": ["searchKey", "format"]}):
+            with self.subTest(schema=schema):
+                malformed = {"name": "get_company_registration_info", "inputSchema": schema}
+                self.assertEqual(_mcp._select_tool([malformed, valid], COMPANY),
+                                 {"name": "company_info", "arguments": {"companyName": COMPANY, "format": "summary"}})
+
+
 class CompanyRiskTests(unittest.TestCase):
+    def test_risk_assessment_handles_non_dict_company_and_non_string_jd(self):
+        for company in (None, False, "invalid", ["company"]):
+            with self.subTest(company=company):
+                result = lookup.assess_company_risk(company, {"jd": "面试后收取培训费"}, expected_company=COMPANY)
+                self.assertEqual(result["level"], "unverified")
+                self.assertEqual(result["reasons"], [])
+
+    def test_risk_walks_cap_depth_and_handle_cycles(self):
+        data = {"name": COMPANY, "abnormal": True}
+        flag = True
+        for _ in range(32):
+            data = {"company": data}
+            flag = {"count": flag}
+        self.assertTrue(lookup.company_identity_match(data, COMPANY))
+        self.assertEqual(lookup.assess_company_risk(data)["level"], "high")
+        self.assertEqual(lookup.assess_company_risk({"abnormal": flag})["level"], "high")
+        too_deep = {"company": data}
+        self.assertIsNone(lookup.company_identity_match(too_deep, COMPANY))
+        deep_result = lookup.assess_company_risk(too_deep, expected_company=COMPANY)
+        self.assertEqual(deep_result["level"], "medium")
+        self.assertFalse(deep_result["company_verified"])
+        deep_flag_result = lookup.assess_company_risk({"abnormal": {"count": flag}})
+        self.assertEqual(deep_flag_result["level"], "medium")
+        self.assertFalse(deep_flag_result["company_verified"])
+        cycle = {"name": COMPANY}
+        cycle["company"] = cycle
+        cyclic_flag = {}
+        cyclic_flag["count"] = cyclic_flag
+        cycle["abnormal"] = cyclic_flag
+        cycle_result = lookup.assess_company_risk(cycle, expected_company=COMPANY)
+        self.assertEqual(cycle_result["level"], "medium")
+        self.assertFalse(cycle_result["company_verified"])
+
+    def test_negative_and_unicode_status_codes_and_nonfinite_json_constants(self):
+        for bad_code in (-1, "-400", -400.0, "9" * 5000):
+            with self.subTest(bad_code=str(bad_code)[:20]):
+                self.assertEqual(lookup._matching_payload({"code": bad_code, "name": COMPANY, "industry": "软件"}, COMPANY),
+                                 (None, False))
+        unicode_code = lookup._matching_payload({"code": "²", "name": COMPANY, "industry": "软件"}, COMPANY)
+        self.assertEqual(unicode_code[0]["name"], COMPANY)
+        # Malformed or non-finite JSON strings must not be turned into valid summary records.
+        self.assertEqual(lookup._matching_payload('{"score": 1e400}', COMPANY), (None, False))
+        self.assertEqual(lookup._matching_payload('{"score": NaN}', COMPANY), (None, False))
+        # Deep structuredContent truncation must not fall back to outer envelope as normal.
+        nested = [COMPANY]
+        for _ in range(35):
+            nested = [nested]
+        self.assertEqual(lookup._matching_payload({"name": COMPANY, "structuredContent": nested}, COMPANY),
+                         (None, False))
+        for body in (b'{"jsonrpc":"2.0","id":1,"result":{"score":NaN}}',
+                     b'{"jsonrpc":"2.0","id":1,"result":{"score":1e400}}'):
+            transport = Mock(return_value=Response(body))
+            client = _mcp._Client("https://example.invalid/mcp", {}, transport, 1)
+            with self.assertRaises(_mcp.ProviderError):
+                client.rpc("tools/list")
+        # Long whitespace before negation does not drop negation or trigger quadratic backtracking.
+        self.assertFalse(_mcp._quota_in_message("not" + " " * 100 + "quota exhausted"))
+        self.assertEqual(lookup.assess_company_risk({"registration_status": "not" + " " * 100 + "revoked"})["level"], "normal")
+        self.assertEqual(lookup.assess_company_risk({}, "培训费" + " " * 4000 + "全免")["level"], "unverified")
+
     def test_negative_english_status_does_not_trigger_but_affirmative_status_does(self):
         for status in ("not revoked", "has not been revoked", "not cancelled",
                        "never dissolved", "non-abnormal", "not currently abnormal",

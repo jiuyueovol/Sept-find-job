@@ -4,13 +4,12 @@ import argparse
 from datetime import datetime
 import json
 import re
-from pathlib import Path
 from urllib.parse import urlsplit
 
 if __package__:
-    from ._storage import data_home, file_lock, print_json, read_object, write_json
+    from ._storage import data_home, file_lock, print_json, read_object, validate_outside_git, write_json
 else:
-    from _storage import data_home, file_lock, print_json, read_object, write_json
+    from _storage import data_home, file_lock, print_json, read_object, validate_outside_git, write_json
 
 
 DEFAULT_ENDPOINTS = {
@@ -23,8 +22,11 @@ MCP_ENDPOINTS = {
     "tianyancha": "https://mcp.tianyancha.com/mcp",
 }
 PROVIDERS = tuple(DEFAULT_ENDPOINTS)
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
 HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+FORBIDDEN_CUSTOM_HEADERS = frozenset({
+    "host", "content-length", "transfer-encoding", "connection", "keep-alive", "proxy-connection",
+    "te", "trailer", "upgrade", "content-type", "accept",
+})
 
 
 def mask_secret(value):
@@ -55,10 +57,13 @@ def _request_endpoint(provider, endpoint):
     return MCP_ENDPOINTS.get(provider, endpoint) if endpoint.rstrip("/") == default else endpoint
 
 
-def _endpoint_origin(provider, endpoint):
-    parts = _endpoint_parts(_request_endpoint(provider, endpoint))
+def _origin_from_parts(parts):
     port = parts.port if parts.port is not None else (443 if parts.scheme == "https" else 80)
     return parts.scheme, parts.hostname, port
+
+
+def _endpoint_origin(provider, endpoint):
+    return _origin_from_parts(_endpoint_parts(_request_endpoint(provider, endpoint)))
 
 
 def _mask_endpoint(value):
@@ -88,14 +93,11 @@ def _provider_name(provider):
 
 
 def _config_path(home):
-    return data_home(home) / "config.json"
+    return data_home(home, resolve=False) / "config.json"
 
 
 def _validate_config_location(path):
-    for directory in {path.parent, path.resolve().parent}:
-        for parent in (directory, *directory.parents):
-            if parent == PROJECT_ROOT or (parent / ".git").exists():
-                raise ValueError("config.json 必须存放在 Git 仓库之外")
+    validate_outside_git(path)
 
 
 def _has_credentials(settings, provider):
@@ -117,30 +119,40 @@ def provider_skip_reason(provider, settings):
     return None
 
 
-def load_config(home=None):
-    """Load local configuration and fill defaults for missing platforms or fields."""
-    config = read_object(_config_path(home))
+def _load_config_path(path, *, skip_validation_for=None, allow_legacy_protected_others=False):
+    config = read_object(path)
     stored = config.get("providers", {})
     breakers = config.get("circuit_breakers", {})
     if not isinstance(stored, dict) or not isinstance(breakers, dict):
         raise ValueError("providers 和 circuit_breakers 应为 JSON 对象")
     for provider in PROVIDERS:
-        settings = stored.get(provider, {})
-        if not isinstance(settings, dict):
-            raise ValueError("平台配置应为 JSON 对象")
-        settings = {**_default_provider(provider), **settings}
-        _validate_provider_settings(settings)
-        if "enabled" not in stored.get(provider, {}):
+        raw_settings = stored.get(provider, {})
+        if not isinstance(raw_settings, dict):
+            if provider == skip_validation_for:
+                raw_settings = {}
+            else:
+                raise ValueError("平台配置应为 JSON 对象")
+        settings = {**_default_provider(provider), **raw_settings}
+        if provider != skip_validation_for:
+            _validate_provider_settings(settings, allow_legacy_protected=allow_legacy_protected_others)
+        if "enabled" not in raw_settings:
             settings["enabled"] = _has_credentials(settings, provider)
         stored[provider] = settings
     return {**config, "providers": stored, "circuit_breakers": breakers}
 
 
-def _change_config(home, change, *, write_if_unchanged=True):
+def load_config(home=None):
+    """Load local configuration and fill defaults for missing platforms or fields."""
+    return _load_config_path(_config_path(home))
+
+
+def _change_config(home, change, *, write_if_unchanged=True, skip_validation_for=None,
+                   allow_legacy_protected_others=False):
     path = _config_path(home)
     _validate_config_location(path)
     with file_lock(path):
-        config = load_config(path.parent)
+        config = _load_config_path(path, skip_validation_for=skip_validation_for,
+                                   allow_legacy_protected_others=allow_legacy_protected_others)
         result = change(config)
         if write_if_unchanged or result:
             write_json(path, config)
@@ -154,20 +166,28 @@ def _validate_header(name, value):
         raise ValueError("鉴权请求头值必须是可打印 ASCII 文本")
 
 
-def _validate_extra_headers(headers):
+def _validate_custom_header(name, value):
+    _validate_header(name, value)
+    if name.casefold() in FORBIDDEN_CUSTOM_HEADERS:
+        raise ValueError(f"不能覆盖受保护的请求头 {name}")
+
+
+def _validate_extra_headers(headers, *, allow_legacy_protected=False):
     if not isinstance(headers, dict):
         raise ValueError("extra_headers 应为 JSON 对象")
+    validator = _validate_header if allow_legacy_protected else _validate_custom_header
     for name, value in headers.items():
-        _validate_header(name, value)
+        validator(name, value)
 
 
-def _validate_provider_settings(settings):
+def _validate_provider_settings(settings, *, allow_legacy_protected=False):
     if not isinstance(settings["enabled"], bool):
         raise ValueError("enabled 应为布尔值")
     if settings["endpoint"] != "":
         _endpoint_parts(settings["endpoint"])
-    _validate_header(settings["header_name"], settings["api_key"])
-    _validate_extra_headers(settings["extra_headers"])
+    validator = _validate_header if allow_legacy_protected else _validate_custom_header
+    validator(settings["header_name"], settings["api_key"])
+    _validate_extra_headers(settings["extra_headers"], allow_legacy_protected=allow_legacy_protected)
 
 
 def set_provider(provider, *, api_key=None, endpoint=None, enabled=None,
@@ -179,7 +199,7 @@ def set_provider(provider, *, api_key=None, endpoint=None, enabled=None,
     if enabled is not None and not isinstance(enabled, bool):
         raise ValueError("enabled 应为布尔值")
     if header_name is not None:
-        _validate_header(header_name, "")
+        _validate_custom_header(header_name, "")
     if api_key is not None:
         _validate_header("Authorization", api_key)
     if extra_headers is not None:
@@ -202,9 +222,10 @@ def set_provider(provider, *, api_key=None, endpoint=None, enabled=None,
             settings["enabled"] = enabled
         elif api_key is not None or endpoint is not None or extra_headers is not None:
             settings["enabled"] = _has_credentials(settings, provider)
+        _validate_provider_settings(settings)
         return _public_provider(provider, settings)
 
-    return _change_config(home, change)
+    return _change_config(home, change, skip_validation_for=provider, allow_legacy_protected_others=True)
 
 
 def unset_provider(provider, *, home=None):
@@ -217,7 +238,7 @@ def unset_provider(provider, *, home=None):
         config["circuit_breakers"].pop(provider, None)
         return _public_provider(provider, config["providers"][provider])
 
-    return _change_config(home, change)
+    return _change_config(home, change, skip_validation_for=provider, allow_legacy_protected_others=True)
 
 
 def _local_now(now):
@@ -330,7 +351,7 @@ def main(argv=None):
             result = {"reset_providers": reset_breaker(args.provider)}
         else:
             result = status()
-    except (OSError, ValueError, TypeError):
+    except (OSError, ValueError, TypeError, RuntimeError):
         print_json({"error": "无法读取或保存配置，请检查配置字段、数据目录和文件权限。"})
         return 1
     print_json(result)
