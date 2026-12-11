@@ -6,10 +6,12 @@
   <title>陈思琪 - 商业化增长运营经理简历</title>
   <style>
     :root {
-      --accent: #1f4e79;
-      --accent-soft: #eef4fa;
-      --accent-border: #c9d9ea;
+      --accent: #1d4ed8;
+      --accent-dark: #1e3a8a;
+      --accent-soft: #f0f5ff;
+      --accent-border: #bfdbfe;
       --ink: #1f2937;
+      --ink-strong: #111827;
       --ink-muted: #4b5563;
       --ink-light: #6b7280;
       --border: #e5e7eb;
@@ -17,12 +19,12 @@
       --canvas-bg: #eef1f6;
       --font-sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
       --font-serif: "Songti SC", "STSong", "SimSun", "Noto Serif CJK SC", Georgia, serif;
-      --resume-font-size: 13.5px;
-      --resume-line-height: 1.55;
-      --section-gap: 14px;
-      --item-gap: 10px;
-      --page-pad-y: 12mm;
-      --page-pad-x: 14mm;
+      --resume-font-size: 13.2px;
+      --resume-line-height: 1.52;
+      --section-gap: 12px;
+      --item-gap: 9px;
+      --page-pad-y: 11mm;
+      --page-pad-x: 13mm;
     }
 
     * {
@@ -196,8 +198,8 @@
 
     .edit-hint-bar {
       max-width: 210mm;
-      margin: 14px auto 0;
-      padding: 8px 14px;
+      margin: 12px auto 0;
+      padding: 7px 14px;
       border-radius: 8px;
       background: #ffffff;
       border: 1px solid #e2e8f0;
@@ -211,7 +213,7 @@
 
     /* ==================== A4 画布与分页虚线标尺 ==================== */
     .workspace {
-      padding: 16px 20px 64px;
+      padding: 14px 20px 64px;
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -220,7 +222,7 @@
     .sheet-stage {
       position: relative;
       width: 210mm;
-      margin-top: 12px;
+      margin-top: 10px;
     }
 
     .sheet {
@@ -235,6 +237,7 @@
       color: var(--ink);
       overflow-wrap: break-word;
       word-break: break-word;
+      font-variant-numeric: tabular-nums;
     }
 
     .page-guides {
@@ -274,12 +277,17 @@
     }
 
     [contenteditable="true"]:hover {
-      background: rgba(31, 78, 121, 0.04);
+      background: rgba(29, 78, 216, 0.045);
     }
 
     [contenteditable="true"]:focus {
-      background: rgba(31, 78, 121, 0.07);
+      background: rgba(29, 78, 216, 0.075);
       box-shadow: 0 0 0 1.5px var(--accent-border);
+    }
+
+    .sheet strong {
+      color: var(--ink-strong);
+      font-weight: 700;
     }
 
     .placeholder-token {
@@ -290,12 +298,13 @@
       font-weight: 600;
     }
 
+    /* ==================== 头部区（精英双语高信息密度排版） ==================== */
     .resume-header {
       display: flex;
       justify-content: space-between;
       align-items: flex-start;
       gap: 16px;
-      margin-bottom: var(--section-gap);
+      margin-bottom: 10px;
     }
 
     .header-main {
@@ -303,53 +312,76 @@
       min-width: 0;
     }
 
+    .name-row {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
     .resume-name {
       margin: 0;
-      font-size: 1.85em;
-      font-weight: 700;
+      font-size: 1.95em;
+      font-weight: 800;
       line-height: 1.45;
-      color: #111827;
-      letter-spacing: 0.5px;
+      color: var(--ink-strong);
+      letter-spacing: 0.8px;
+    }
+
+    .resume-en-name {
+      font-size: 1.05em;
+      font-weight: 600;
+      letter-spacing: 1.2px;
+      color: var(--accent);
+      opacity: 0.78;
     }
 
     .resume-role {
-      margin: 4px 0 0;
-      font-size: 1.08em;
-      font-weight: 600;
+      margin: 2px 0 0;
+      font-size: 1.04em;
+      font-weight: 700;
       color: var(--accent);
     }
 
-    .resume-tagline {
-      margin: 4px 0 0;
-      font-size: max(13px, 0.96em);
+    .header-meta-line {
+      margin: 3px 0 0;
+      font-size: max(13px, 0.94em);
       color: var(--ink-muted);
+      line-height: 1.48;
     }
 
     .contact-row {
-      margin-top: 8px;
+      margin-top: 3px;
       display: flex;
       flex-wrap: wrap;
-      gap: 4px 14px;
+      align-items: center;
+      gap: 2px 0;
       font-size: max(13px, 0.94em);
-      color: var(--ink-muted);
+      color: var(--ink);
     }
 
     .contact-item {
       display: inline-flex;
-      align-items: center;
-      gap: 4px;
+      align-items: baseline;
+    }
+
+    .contact-item + .contact-item::before {
+      content: "｜";
+      color: #cbd5e1;
+      margin: 0 7px;
+      font-weight: 400;
     }
 
     .contact-label {
-      color: var(--ink-light);
-      font-weight: 500;
+      color: var(--ink-strong);
+      font-weight: 700;
     }
 
     .photo-box {
-      width: 26mm;
-      height: 34mm;
-      border-radius: 4px;
-      border: 1px solid var(--border);
+      width: 24mm;
+      height: 31mm;
+      border-radius: 5px;
+      border: 1px solid #d1d5db;
       background: #f8fafc;
       flex-shrink: 0;
       overflow: hidden;
@@ -362,6 +394,7 @@
       font-size: 11px;
       text-align: center;
       padding: 4px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
     }
 
     .photo-box img {
@@ -375,6 +408,29 @@
       display: none;
     }
 
+    /* ==================== 顶部摘要定位卡（Callout Box） ==================== */
+    .summary-callout {
+      background: var(--accent-soft);
+      border-left: 3.5px solid var(--accent);
+      border-radius: 0 5px 5px 0;
+      padding: 8px 12px;
+      margin-bottom: var(--section-gap);
+      color: var(--ink);
+      font-size: max(13px, 0.97em);
+      line-height: var(--resume-line-height);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    .summary-callout p {
+      margin: 0;
+    }
+
+    .summary-callout p + p {
+      margin-top: 4px;
+    }
+
+    /* ==================== 模块标题（中英双语 + 通栏底线） ==================== */
     .resume-section {
       margin-bottom: var(--section-gap);
     }
@@ -383,30 +439,34 @@
       margin-bottom: 0;
     }
 
-    .section-title {
-      margin: 0 0 8px;
-      font-size: 1.08em;
-      font-weight: 700;
-      color: var(--accent);
-      letter-spacing: 0.4px;
+    .section-head {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin: 0 0 7px;
+      padding-bottom: 4px;
+      border-bottom: 1.5px solid var(--accent);
       break-after: avoid;
       page-break-after: avoid;
     }
 
-    .summary-list, .bullet-list {
+    .section-title {
       margin: 0;
-      padding-left: 1.25em;
+      font-size: 1.08em;
+      font-weight: 800;
+      color: var(--accent);
+      letter-spacing: 0.4px;
     }
 
-    .summary-list li, .bullet-list li {
-      margin-bottom: 4px;
-      position: relative;
+    .section-subtitle {
+      font-size: 0.82em;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      color: #94a3b8;
+      text-transform: uppercase;
     }
 
-    .summary-list li:last-child, .bullet-list li:last-child {
-      margin-bottom: 0;
-    }
-
+    /* ==================== 经历与项目条目 ==================== */
     .entry-card {
       margin-bottom: var(--item-gap);
       break-inside: avoid;
@@ -423,27 +483,44 @@
       align-items: baseline;
       gap: 10px;
       flex-wrap: wrap;
-      margin-bottom: 3px;
+      margin-bottom: 2px;
+    }
+
+    .entry-title-group {
+      display: flex;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 6px;
+      min-width: 0;
     }
 
     .entry-primary {
-      font-weight: 700;
-      color: #111827;
-      font-size: 1.02em;
+      font-weight: 800;
+      color: var(--ink-strong);
+      font-size: 1.03em;
     }
 
-    .entry-secondary {
-      font-weight: 600;
-      color: var(--accent);
-      margin-left: 8px;
-      font-size: 0.96em;
+    .entry-role-inline {
+      font-weight: 700;
+      color: var(--ink-strong);
+      font-size: 1.0em;
+      margin-left: 6px;
     }
 
     .entry-meta {
       font-size: max(13px, 0.94em);
-      color: var(--ink-light);
+      font-weight: 600;
+      color: var(--accent);
       white-space: nowrap;
       margin-left: auto;
+    }
+
+    .entry-subtitle {
+      margin: 1px 0 4px;
+      color: var(--accent);
+      font-size: max(13px, 0.94em);
+      font-weight: 600;
+      opacity: 0.92;
     }
 
     .entry-summary {
@@ -452,8 +529,39 @@
       font-size: max(13px, 0.96em);
     }
 
+    /* 精致主题色小方点列表 */
+    .bullet-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .bullet-list li {
+      position: relative;
+      padding-left: 13px;
+      margin-bottom: 3.5px;
+    }
+
+    .bullet-list li:last-child {
+      margin-bottom: 0;
+    }
+
+    .bullet-list li::before {
+      content: "";
+      position: absolute;
+      left: 1px;
+      top: 0.56em;
+      width: 4.5px;
+      height: 4.5px;
+      border-radius: 1px;
+      background: var(--accent);
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+
+    /* 专业技能紧凑排布（绝无冒号前多余空隙） */
     .skill-group {
-      margin-bottom: 6px;
+      margin-bottom: 4.5px;
       break-inside: avoid;
       page-break-inside: avoid;
     }
@@ -463,14 +571,35 @@
     }
 
     .skill-group-name {
+      font-weight: 800;
+      color: var(--ink-strong);
+    }
+
+    .skill-group-sep {
       font-weight: 700;
-      color: #111827;
-      margin-right: 6px;
+      color: var(--ink-strong);
+      margin-right: 4px;
     }
 
     .skill-tags {
-      display: inline;
       color: var(--ink);
+    }
+
+    .skill-pipe {
+      color: #9ca3af;
+      margin: 0 5px;
+    }
+
+    /* 底部核心优势 HIGHLIGHTS 紧凑金句行 */
+    .highlight-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .highlight-row {
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
 
     .bullet-actions {
@@ -509,27 +638,10 @@
       transition: opacity 0.15s ease;
     }
 
-    /* ==================== 风格 1：classic 经典通用单栏 ==================== */
+    /* ==================== 风格 1：classic 精英旗舰单栏 ==================== */
     .sheet[data-template="classic"] .resume-header {
-      padding-bottom: 10px;
+      padding-bottom: 9px;
       border-bottom: 2px solid var(--accent);
-    }
-
-    .sheet[data-template="classic"] .section-title {
-      padding-bottom: 4px;
-      border-bottom: 1px solid var(--accent-border);
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-
-    .sheet[data-template="classic"] .section-title::before {
-      content: "";
-      display: inline-block;
-      width: 4px;
-      height: 1.05em;
-      border-radius: 2px;
-      background: var(--accent);
     }
 
     .sheet[data-template="classic"] .resume-body {
@@ -540,9 +652,9 @@
     .sheet[data-template="executive"] .resume-header {
       background: var(--accent);
       color: #ffffff;
-      padding: 14px 18px;
-      border-radius: 4px;
-      margin-bottom: calc(var(--section-gap) + 2px);
+      padding: 13px 16px;
+      border-radius: 5px;
+      margin-bottom: 10px;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
@@ -553,15 +665,19 @@
       letter-spacing: 1.5px;
     }
 
+    .sheet[data-template="executive"] .resume-en-name,
     .sheet[data-template="executive"] .resume-role {
-      color: rgba(255, 255, 255, 0.92);
-      font-weight: 500;
+      color: rgba(255, 255, 255, 0.94);
     }
 
-    .sheet[data-template="executive"] .resume-tagline,
+    .sheet[data-template="executive"] .header-meta-line,
     .sheet[data-template="executive"] .contact-row,
     .sheet[data-template="executive"] .contact-label {
-      color: rgba(255, 255, 255, 0.86);
+      color: rgba(255, 255, 255, 0.88);
+    }
+
+    .sheet[data-template="executive"] .contact-item + .contact-item::before {
+      color: rgba(255, 255, 255, 0.45);
     }
 
     .sheet[data-template="executive"] .photo-box {
@@ -570,14 +686,18 @@
       color: rgba(255, 255, 255, 0.85);
     }
 
-    .sheet[data-template="executive"] .section-title {
+    .sheet[data-template="executive"] .section-head {
       background: var(--accent-soft);
+      border-bottom: none;
       border-left: 3.5px solid var(--accent);
       padding: 4px 10px;
       border-radius: 0 3px 3px 0;
-      font-family: var(--font-serif);
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
+    }
+
+    .sheet[data-template="executive"] .section-title {
+      font-family: var(--font-serif);
     }
 
     .sheet[data-template="executive"] .resume-body {
@@ -586,36 +706,27 @@
 
     /* ==================== 风格 3：modern 现代轻双栏 ==================== */
     .sheet[data-template="modern"] .resume-header {
-      padding-bottom: 12px;
+      padding-bottom: 10px;
       border-bottom: 1.5px solid var(--border);
     }
 
     .sheet[data-template="modern"] .resume-body {
       display: grid;
       grid-template-columns: 31% 1fr;
-      gap: 18px;
+      gap: 16px;
       align-items: start;
     }
 
     .sheet[data-template="modern"] .col-sidebar {
       background: var(--accent-soft);
       border-radius: 6px;
-      padding: 12px 12px;
+      padding: 11px 11px;
       -webkit-print-color-adjust: exact;
       print-color-adjust: exact;
     }
 
     .sheet[data-template="modern"] .col-main {
       min-width: 0;
-    }
-
-    .sheet[data-template="modern"] .section-title {
-      text-transform: uppercase;
-      font-size: 1.02em;
-      padding-bottom: 4px;
-      border-bottom: 1.5px solid var(--accent);
-      display: inline-block;
-      min-width: 56px;
     }
 
     .sheet[data-template="modern"] .col-sidebar .entry-head {
@@ -665,7 +776,7 @@
     /* ==================== 严格 A4 打印规则 ==================== */
     @page {
       size: A4 portrait;
-      margin: 12mm 14mm;
+      margin: 11mm 13mm;
     }
 
     @media print {
@@ -718,13 +829,14 @@
         padding: 0 !important;
       }
 
-      .section-title {
+      .section-head {
         break-after: avoid !important;
         page-break-after: avoid !important;
       }
 
       .entry-card,
-      .skill-group {
+      .skill-group,
+      .highlight-row {
         break-inside: avoid !important;
         page-break-inside: avoid !important;
       }
@@ -739,7 +851,7 @@
     <div class="toolbar-group">
       <span class="toolbar-label">模板</span>
       <select id="template-select" class="select-input" title="切换简历风格模板">
-        <option value="classic">经典通用单栏</option>
+        <option value="classic">精英旗舰单栏</option>
         <option value="executive">商务稳重型</option>
         <option value="modern">现代轻双栏</option>
       </select>
@@ -748,14 +860,14 @@
     <div class="toolbar-group">
       <span class="toolbar-label">主题色</span>
       <div class="swatch-list" id="swatch-list">
-        <button class="swatch" data-color="#1f4e79" style="background:#1f4e79" title="深海蓝"></button>
+        <button class="swatch" data-color="#1d4ed8" style="background:#1d4ed8" title="精英钴蓝"></button>
         <button class="swatch" data-color="#1e293b" style="background:#1e293b" title="黛青灰"></button>
         <button class="swatch" data-color="#0f766e" style="background:#0f766e" title="青黛翠"></button>
         <button class="swatch" data-color="#7c2d12" style="background:#7c2d12" title="沉稳棕红"></button>
         <button class="swatch" data-color="#4338ca" style="background:#4338ca" title="靛蓝紫"></button>
         <button class="swatch" data-color="#374151" style="background:#374151" title="暖炭黑"></button>
       </div>
-      <input type="color" id="custom-color" class="color-picker" value="#1f4e79" title="自定义主题色">
+      <input type="color" id="custom-color" class="color-picker" value="#1d4ed8" title="自定义主题色">
     </div>
 
     <div class="toolbar-group">
@@ -767,7 +879,7 @@
 
     <div class="toolbar-group">
       <span class="toolbar-label">松紧度</span>
-      <input type="range" id="density-range" class="density-slider" min="0" max="100" value="50" title="调节字号、行高与段距（锁死可读性底线 ≥13px / 行高 ≥1.45）">
+      <input type="range" id="density-range" class="density-slider" min="0" max="100" value="40" title="调节字号、行高与段距（锁死可读性底线 ≥13px / 行高 ≥1.45）">
       <button type="button" class="btn subtle" id="auto-fit-btn" title="0.75~1.15页自动匀满1页，超出自动均衡排布2页">一键匀称排版</button>
     </div>
 
@@ -783,7 +895,7 @@
   </header>
 
   <div class="edit-hint-bar">
-    <span>提示：点击简历中任意文字即可直接编辑（已自动暂存浏览器防误关）；点击「导出 HTML 覆写」可把手动修改同步回本地文件，支持 AI 续改。</span>
+    <span>提示：点击简历中任意文字即可直接编辑（支持用 **文字** 语法加粗重点，自动暂存浏览器）；点击「导出 HTML 文件」可同步回本地继续让 AI 迭代。</span>
     <span id="save-state">已同步</span>
   </div>
 
@@ -802,25 +914,27 @@
 {
   "meta": {
     "template": "classic",
-    "accentColor": "#1f4e79",
+    "accentColor": "#1d4ed8",
     "showPhoto": false,
-    "density": 50,
-    "fontSizePx": 13.5,
-    "lineHeight": 1.55,
-    "sectionGapPx": 14,
-    "itemGapPx": 10,
-    "pagePaddingYmm": 12,
-    "pagePaddingXmm": 14,
+    "density": 42,
+    "fontSizePx": 13.4,
+    "lineHeight": 1.54,
+    "sectionGapPx": 12,
+    "itemGapPx": 9,
+    "pagePaddingYmm": 11,
+    "pagePaddingXmm": 13,
     "docTitle": "陈思琪 - 商业化增长运营经理简历"
   },
   "profile": {
     "name": "陈思琪",
-    "targetRole": "商业化增长运营经理（B2C / 会员订阅）",
-    "tagline": "4年消费互联网用户增长与会员商业化经验 · 擅长精细化分层运营与内容转化闭环",
+    "englishName": "CHEN SI QI",
+    "targetRole": "求职方向：商业化增长运营经理（B2C / 会员订阅）",
+    "eduLine": "浙江工商大学 · 市场营销 · 本科（2017.09–2021.06）｜专业前 10%｜CET-6｜全国市场调查大赛省二等奖",
+    "statusLine": "4 年消费互联网用户增长与会员商业化经验 · 擅长精细化分层运营与内容转化闭环",
     "photo": "",
     "contacts": [
       {
-        "label": "手机",
+        "label": "电话",
         "value": "139-0000-0001"
       },
       {
@@ -828,88 +942,50 @@
         "value": "chensiqi@example.com"
       },
       {
-        "label": "城市",
-        "value": "杭州"
-      },
-      {
-        "label": "经验",
-        "value": "4年工作经验"
+        "label": "期望城市",
+        "value": "杭州 / 上海"
       }
     ],
     "links": []
   },
-  "summary": [
-    "具备 4 年会员订阅制产品全链路运营经验，熟悉拉新、留存、付费转化及流失召回策略，单季主导 GMV 增长 26%。",
-    "熟练使用 SQL 与 Excel 搭建用户生命周期漏斗模型，善于联合产品、设计与内容团队推进 AB 实验快速落地。"
-  ],
+  "summaryBox": "具备 **4 年会员订阅制产品全链路运营经验**，熟悉拉新、留存、付费转化及流失召回策略。曾主导单季付费 GMV 增长 **26%**、新客付费转化率由 **4.8% 提升至 7.1%**；熟练使用 **SQL 与 Excel** 搭建用户生命周期漏斗模型，善于联动产研与内容团队推进 AB 实验快速落地。",
   "sections": [
     {
       "id": "work",
-      "title": "工作经历",
+      "title": "工作与代表项目经历",
+      "subtitle": "EXPERIENCE \u0026 PROJECTS",
       "type": "timeline",
       "placement": "main",
       "items": [
         {
           "organization": "知行互动文化科技有限公司",
           "role": "高级增长运营经理",
+          "subtitle": "App 付费会员体系｜转化策略、大促商业化与防流失专项",
           "period": "2023.03 - 至今",
           "location": "杭州",
-          "summary": "负责 App 付费会员体系规划、季度大促商业化活动及存量用户续费留存。",
           "highlights": [
-            "重构首单权益包与 7 天试用转化路径，通过 6 轮价格与触达弹窗 AB 测试，新客付费转化率由 4.8% 提升至 7.1%。",
-            "搭建 RFM 客户分层与自动化 Push/企微触达矩阵，高潜流失人群次月续费率提升 9.4 个百分点。",
-            "统筹双十一与周年庆跨渠道联合营销活动，单场活动核销转化达成率 118%，ROI 稳定保持在 [待补充具体数据]。"
+            "**首单转化重构** 围绕 7 天试用权益与价格锚点设计 **6 轮 AB 测试**，优化弹窗触发时机与卖点文案，新客付费转化率由 **4.8% 提升至 7.1%**。",
+            "**分层续费挽留** 搭建 **RFM 客户分层** 与自动化 Push / 企微触达矩阵，上线个性化年度报告与阶梯续费券，高潜流失人群次月续费率提升 **9.4 个百分点**，自动续费取消挽回率达 **23.5%**。",
+            "**跨渠道大促统筹** 统筹双十一与周年庆商业化活动，协同投放与内容团队落地核心会场，单场活动核销转化达成率 **118%**，ROI 稳定保持在 [待补充具体数据]。"
           ]
         },
         {
           "organization": "轻舟零售网络有限公司",
           "role": "用户运营专员",
+          "subtitle": "私域增长与社群运营｜老带新裂变与 SOP 沉淀",
           "period": "2021.07 - 2023.02",
           "location": "上海",
-          "summary": "负责私域社群精细化运营、裂变活动执行与月度经营复盘。",
           "highlights": [
-            "主导老带新阶梯裂变机制，3 个月累计沉淀精准私域用户 38,000+，单客获客成本降低 34%。",
-            "输出标准化社群 SOP 与内容日历，使 30 日核心社群活跃度稳定在 42% 以上。"
+            "**阶梯裂变拉新** 主导老带新阶梯裂变机制，3 个月累计沉淀精准私域用户 **38,000+**，单客获客成本降低 **34%**。",
+            "**社群 SOP 体系** 输出标准化社群运营手册与内容日历，推动 30 日核心社群活跃度稳定在 **42% 以上**。"
           ]
-        }
-      ]
-    },
-    {
-      "id": "projects",
-      "title": "代表业绩项目",
-      "type": "timeline",
-      "placement": "main",
-      "items": [
-        {
-          "organization": "年度会员自动续费防流失专项",
-          "role": "项目负责人",
-          "period": "2024.04 - 2024.09",
-          "location": "",
-          "summary": "针对续费前 7 天取消率偏高的问题，联动产研重建挽留弹窗与权益感知提醒。",
-          "highlights": [
-            "上线个性化年度使用报告与阶梯续费优惠券，续费取消挽回率达 23.5%，年化增收 [待补充具体数据]。"
-          ]
-        }
-      ]
-    },
-    {
-      "id": "education",
-      "title": "教育背景",
-      "type": "education",
-      "placement": "sidebar",
-      "items": [
-        {
-          "school": "浙江工商大学",
-          "degree": "本科",
-          "major": "市场营销",
-          "period": "2017.09 - 2021.06",
-          "details": "专业前 10% · 全国大学生市场调查与分析大赛省级二等奖"
         }
       ]
     },
     {
       "id": "skills",
-      "title": "专业技能与证书",
+      "title": "专业技能",
+      "subtitle": "SKILLS",
       "type": "skills",
       "placement": "sidebar",
       "groups": [
@@ -918,29 +994,43 @@
           "items": [
             "SQL",
             "Excel 数据透视",
-            "神策/埋点分析",
-            "AB Test 设计"
+            "神策 / 埋点漏斗分析",
+            "AB Test 实验设计"
           ]
         },
         {
-          "name": "运营工具",
+          "name": "增长与工具",
           "items": [
+            "会员订阅商业化",
+            "RFM 分层触达",
             "企业微信 SCRM",
             "飞书多维表格",
-            "秀米",
             "Figma 协作"
           ]
         },
         {
-          "name": "语言证书",
+          "name": "资质与语言",
           "items": [
             "英语 CET-6",
             "互联网营销师"
           ]
         }
       ]
+    },
+    {
+      "id": "highlights",
+      "title": "核心优势",
+      "subtitle": "HIGHLIGHTS",
+      "type": "highlights",
+      "placement": "main",
+      "items": [
+        "**用实验数据做决策** 习惯先定漏斗口径与对照组，再小步迭代策略，避免凭感觉拍脑袋。",
+        "**全链路商业化闭环** 覆盖拉新、首单付费、大促转化到续费防流失，能独立联动产研与内容快速拿结果。",
+        "**可复用的运营资产** 擅长将有效打法沉淀为分层触发规则与标准化 SOP，方便团队横向复制。"
+      ]
     }
-  ]
+  ],
+  "summary": []
 }
   </script>
 
@@ -950,12 +1040,12 @@
 
       // 严格可读性底线常量（中文正文不低于 9.5pt / 13px，行高不低于 1.45）
       var MIN_FONT_PX = 13.0;
-      var MAX_FONT_PX = 14.8;
+      var MAX_FONT_PX = 14.6;
       var MIN_LINE_HEIGHT = 1.45;
-      var MAX_LINE_HEIGHT = 1.72;
+      var MAX_LINE_HEIGHT = 1.68;
       var A4_HEIGHT_MM = 297;
-      var PRINT_MARGIN_Y_MM = 12;
-      var PRINT_CONTENT_HEIGHT_MM = A4_HEIGHT_MM - PRINT_MARGIN_Y_MM * 2; // 273mm
+      var PRINT_MARGIN_Y_MM = 11;
+      var PRINT_CONTENT_HEIGHT_MM = A4_HEIGHT_MM - PRINT_MARGIN_Y_MM * 2; // 275mm
       var MM_TO_PX = 96 / 25.4;
 
       var initialRaw = document.getElementById("resume-data").textContent.trim();
@@ -972,7 +1062,7 @@
 
       function getStorageKey(data) {
         var id = (data.meta && (data.meta.resumeId || data.meta.docTitle)) || (data.profile && data.profile.name) || "default";
-        return "sept_find_job_resume_v2::" + id;
+        return "sept_find_job_resume_v3::" + id;
       }
 
       var baseHash = simpleHash(initialRaw);
@@ -1012,7 +1102,7 @@
 
       function sanitizeHexColor(val) {
         var s = String(val || "").trim();
-        return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(s) ? s : "#1f4e79";
+        return /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(s) ? s : "#1d4ed8";
       }
 
       function isSafePhotoDataUrl(val) {
@@ -1031,12 +1121,12 @@
       }
 
       function hexToRgb(hex) {
-        var clean = String(hex || "#1f4e79").replace("#", "").trim();
+        var clean = String(hex || "#1d4ed8").replace("#", "").trim();
         if (clean.length === 3) {
           clean = clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2];
         }
         var num = parseInt(clean, 16);
-        if (isNaN(num)) return { r: 31, g: 78, b: 121 };
+        if (isNaN(num)) return { r: 29, g: 78, b: 216 };
         return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
       }
 
@@ -1046,12 +1136,12 @@
         var accent = sanitizeHexColor(meta.accentColor);
         meta.accentColor = accent;
         var rgb = hexToRgb(accent);
-        var fontSizePx = Math.max(MIN_FONT_PX, Math.min(MAX_FONT_PX, Number(meta.fontSizePx || 13.5)));
-        var lineHeight = Math.max(MIN_LINE_HEIGHT, Math.min(MAX_LINE_HEIGHT, Number(meta.lineHeight || 1.55)));
-        var sectionGapPx = Math.max(8, Math.min(22, Number(meta.sectionGapPx || 14)));
-        var itemGapPx = Math.max(6, Math.min(16, Number(meta.itemGapPx || 10)));
-        var padY = Math.max(9, Math.min(18, Number(meta.pagePaddingYmm || 12)));
-        var padX = Math.max(10, Math.min(18, Number(meta.pagePaddingXmm || 14)));
+        var fontSizePx = Math.max(MIN_FONT_PX, Math.min(MAX_FONT_PX, Number(meta.fontSizePx || 13.3)));
+        var lineHeight = Math.max(MIN_LINE_HEIGHT, Math.min(MAX_LINE_HEIGHT, Number(meta.lineHeight || 1.52)));
+        var sectionGapPx = Math.max(8, Math.min(20, Number(meta.sectionGapPx || 12)));
+        var itemGapPx = Math.max(5, Math.min(14, Number(meta.itemGapPx || 9)));
+        var padY = Math.max(9, Math.min(16, Number(meta.pagePaddingYmm || 11)));
+        var padX = Math.max(10, Math.min(16, Number(meta.pagePaddingXmm || 13)));
 
         meta.fontSizePx = Number(fontSizePx.toFixed(2));
         meta.lineHeight = Number(lineHeight.toFixed(2));
@@ -1062,7 +1152,7 @@
 
         var root = document.documentElement;
         root.style.setProperty("--accent", accent);
-        root.style.setProperty("--accent-soft", "rgba(" + rgb.r + "," + rgb.g + "," + rgb.b + ",0.08)");
+        root.style.setProperty("--accent-soft", "rgba(" + rgb.r + "," + rgb.g + "," + rgb.b + ",0.065)");
         root.style.setProperty("--accent-border", "rgba(" + rgb.r + "," + rgb.g + "," + rgb.b + ",0.28)");
         root.style.setProperty("--resume-font-size", meta.fontSizePx + "px");
         root.style.setProperty("--resume-line-height", String(meta.lineHeight));
@@ -1078,11 +1168,10 @@
           document.title = meta.docTitle;
         }
 
-        // 同步工具栏控件状态
         document.getElementById("template-select").value = template;
         document.getElementById("custom-color").value = accent;
         document.getElementById("photo-toggle").checked = Boolean(meta.showPhoto);
-        document.getElementById("density-range").value = String(meta.density != null ? meta.density : 50);
+        document.getElementById("density-range").value = String(meta.density != null ? meta.density : 40);
 
         var swatches = document.querySelectorAll(".swatch");
         for (var i = 0; i < swatches.length; i++) {
@@ -1090,12 +1179,35 @@
         }
       }
 
+      // 安全渲染内联 **加粗** 与 [待补充...] 占位胶囊
       function formatEditableHtml(text) {
         var safe = String(text == null ? "" : text)
           .replace(/&/g, "&amp;")
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;");
-        return safe.replace(/(\[待补充[^\]]*\])/g, '<span class="placeholder-token">$1</span>');
+        safe = safe.replace(/\*\*([^*]+?)\*\*/g, "<strong>$1</strong>");
+        safe = safe.replace(/(\[待补充[^\]]*\])/g, '<span class="placeholder-token">$1</span>');
+        return safe;
+      }
+
+      // 将 DOM 中的 <strong> 还原为 **...**，确保编辑后导出 JSON 不丢加粗
+      function serializeEditableDom(el) {
+        var out = "";
+        for (var i = 0; i < el.childNodes.length; i++) {
+          var node = el.childNodes[i];
+          if (node.nodeType === 3) {
+            out += node.nodeValue;
+          } else if (node.nodeType === 1) {
+            var tag = node.tagName.toUpperCase();
+            if (tag === "STRONG" || tag === "B") {
+              var inner = serializeEditableDom(node);
+              out += inner ? "**" + inner + "**" : "";
+            } else {
+              out += serializeEditableDom(node);
+            }
+          }
+        }
+        return out.replace(/\r?\n/g, " ").trim();
       }
 
       function setByPath(obj, path, value) {
@@ -1126,7 +1238,7 @@
           e.preventDefault();
         });
         el.addEventListener("input", function () {
-          var nextVal = el.innerText.replace(/\r?\n/g, " ").trim();
+          var nextVal = serializeEditableDom(el);
           if (nextVal !== lastVal) {
             lastVal = nextVal;
             setByPath(state, bindPath, nextVal);
@@ -1135,7 +1247,7 @@
           }
         });
         el.addEventListener("blur", function () {
-          var clean = el.innerText.replace(/\r?\n/g, " ").trim();
+          var clean = serializeEditableDom(el);
           if (clean !== lastVal) {
             lastVal = clean;
             setByPath(state, bindPath, clean);
@@ -1147,12 +1259,21 @@
         return el;
       }
 
+      function buildSectionHead(section, secIdx) {
+        var head = document.createElement("div");
+        head.className = "section-head";
+        head.appendChild(makeEditable("h2", "section-title", section.title || "自定义模块", "sections." + secIdx + ".title"));
+        if (section.subtitle) {
+          head.appendChild(makeEditable("span", "section-subtitle", section.subtitle, "sections." + secIdx + ".subtitle"));
+        }
+        return head;
+      }
+
       function renderSection(section, secIdx, template) {
         var secEl = document.createElement("section");
         secEl.className = "resume-section";
         secEl.dataset.sectionId = section.id || ("sec-" + secIdx);
-
-        secEl.appendChild(makeEditable("h2", "section-title", section.title || "自定义模块", "sections." + secIdx + ".title"));
+        secEl.appendChild(buildSectionHead(section, secIdx));
 
         if (section.type === "timeline") {
           var items = section.items || [];
@@ -1164,25 +1285,30 @@
             head.className = "entry-head";
 
             var left = document.createElement("div");
+            left.className = "entry-title-group";
             left.appendChild(makeEditable("span", "entry-primary", item.organization || "", "sections." + secIdx + ".items." + itemIdx + ".organization"));
             if (item.role) {
-              left.appendChild(makeEditable("span", "entry-secondary", item.role, "sections." + secIdx + ".items." + itemIdx + ".role"));
+              left.appendChild(makeEditable("span", "entry-role-inline", item.role, "sections." + secIdx + ".items." + itemIdx + ".role"));
             }
             head.appendChild(left);
 
-            var metaText = [item.period, item.location].filter(Boolean).join(" · ");
-            if (metaText) {
-              var metaSpan = makeEditable("span", "entry-meta", item.period || "", "sections." + secIdx + ".items." + itemIdx + ".period");
-              head.appendChild(metaSpan);
-              if (item.location) {
-                var locWrap = document.createElement("span");
-                locWrap.className = "entry-meta";
-                locWrap.style.marginLeft = "6px";
-                locWrap.appendChild(makeEditable("span", "", item.location, "sections." + secIdx + ".items." + itemIdx + ".location"));
-                head.appendChild(locWrap);
+            if (item.period || item.location) {
+              var right = document.createElement("span");
+              right.className = "entry-meta";
+              if (item.period) {
+                right.appendChild(makeEditable("span", "", item.period, "sections." + secIdx + ".items." + itemIdx + ".period"));
               }
+              if (item.location) {
+                if (item.period) right.appendChild(document.createTextNode(" · "));
+                right.appendChild(makeEditable("span", "", item.location, "sections." + secIdx + ".items." + itemIdx + ".location"));
+              }
+              head.appendChild(right);
             }
             card.appendChild(head);
+
+            if (item.subtitle) {
+              card.appendChild(makeEditable("div", "entry-subtitle", item.subtitle, "sections." + secIdx + ".items." + itemIdx + ".subtitle"));
+            }
 
             if (item.summary) {
               card.appendChild(makeEditable("p", "entry-summary", item.summary, "sections." + secIdx + ".items." + itemIdx + ".summary"));
@@ -1219,7 +1345,7 @@
             addBtn.textContent = "+ 添加要点";
             addBtn.addEventListener("click", function () {
               if (!Array.isArray(item.highlights)) item.highlights = [];
-              item.highlights.push("新增核心成果描述，量化结果 [待补充具体数据]。");
+              item.highlights.push("**新增维度**：具体做法与量化结果 [待补充具体数据]。");
               persistLocal();
               renderAll();
             });
@@ -1235,14 +1361,15 @@
             var head = document.createElement("div");
             head.className = "entry-head";
             var left = document.createElement("div");
+            left.className = "entry-title-group";
             left.appendChild(makeEditable("span", "entry-primary", edu.school || "", "sections." + secIdx + ".items." + eduIdx + ".school"));
             if (edu.major) {
-              left.appendChild(makeEditable("span", "entry-secondary", edu.major, "sections." + secIdx + ".items." + eduIdx + ".major"));
+              left.appendChild(makeEditable("span", "entry-role-inline", edu.major, "sections." + secIdx + ".items." + eduIdx + ".major"));
             }
             if (edu.degree) {
               var degWrap = document.createElement("span");
-              degWrap.className = edu.major ? "entry-meta" : "entry-secondary";
-              degWrap.style.marginLeft = edu.major ? "4px" : "8px";
+              degWrap.className = "entry-summary";
+              degWrap.style.margin = "0 0 0 4px";
               if (edu.major) degWrap.appendChild(document.createTextNode("（"));
               degWrap.appendChild(makeEditable("span", "", edu.degree, "sections." + secIdx + ".items." + eduIdx + ".degree"));
               if (edu.major) degWrap.appendChild(document.createTextNode("）"));
@@ -1266,7 +1393,10 @@
             if (grp.name) {
               row.appendChild(makeEditable("span", "skill-group-name", grp.name, "sections." + secIdx + ".groups." + grpIdx + ".name"));
               if (template !== "modern") {
-                row.appendChild(document.createTextNode("："));
+                var sep = document.createElement("span");
+                sep.className = "skill-group-sep";
+                sep.textContent = "：";
+                row.appendChild(sep);
               }
             }
             if (template === "modern") {
@@ -1280,15 +1410,30 @@
               var textWrap = document.createElement("span");
               textWrap.className = "skill-tags";
               (grp.items || []).forEach(function (sk, skIdx) {
-                if (skIdx > 0) textWrap.appendChild(document.createTextNode(" / "));
+                if (skIdx > 0) {
+                  var pipe = document.createElement("span");
+                  pipe.className = "skill-pipe";
+                  pipe.textContent = "｜";
+                  textWrap.appendChild(pipe);
+                }
                 textWrap.appendChild(makeEditable("span", "", sk, "sections." + secIdx + ".groups." + grpIdx + ".items." + skIdx));
               });
               row.appendChild(textWrap);
             }
             secEl.appendChild(row);
           });
+        } else if (section.type === "highlights") {
+          var box = document.createElement("div");
+          box.className = "highlight-rows";
+          (section.items || section.bullets || []).forEach(function (line, idx) {
+            var row = document.createElement("div");
+            row.className = "highlight-row";
+            var field = Array.isArray(section.items) ? "items" : "bullets";
+            row.appendChild(makeEditable("span", "", line, "sections." + secIdx + "." + field + "." + idx));
+            box.appendChild(row);
+          });
+          secEl.appendChild(box);
         } else {
-          // 通用列表型自定义模块
           var ulCustom = document.createElement("ul");
           ulCustom.className = "bullet-list";
           (section.bullets || []).forEach(function (b, bIdx) {
@@ -1315,12 +1460,24 @@
 
         var headerMain = document.createElement("div");
         headerMain.className = "header-main";
-        headerMain.appendChild(makeEditable("h1", "resume-name", profile.name || "姓名", "profile.name"));
+
+        var nameRow = document.createElement("div");
+        nameRow.className = "name-row";
+        nameRow.appendChild(makeEditable("h1", "resume-name", profile.name || "姓名", "profile.name"));
+        if (profile.englishName) {
+          nameRow.appendChild(makeEditable("span", "resume-en-name", profile.englishName, "profile.englishName"));
+        }
+        headerMain.appendChild(nameRow);
+
         if (profile.targetRole) {
           headerMain.appendChild(makeEditable("div", "resume-role", profile.targetRole, "profile.targetRole"));
         }
-        if (profile.tagline) {
-          headerMain.appendChild(makeEditable("div", "resume-tagline", profile.tagline, "profile.tagline"));
+        if (profile.eduLine) {
+          headerMain.appendChild(makeEditable("div", "header-meta-line", profile.eduLine, "profile.eduLine"));
+        }
+        if (profile.statusLine || profile.tagline) {
+          var statusField = profile.statusLine ? "profile.statusLine" : "profile.tagline";
+          headerMain.appendChild(makeEditable("div", "header-meta-line", profile.statusLine || profile.tagline, statusField));
         }
 
         var contactRow = document.createElement("div");
@@ -1352,7 +1509,7 @@
         headerMain.appendChild(contactRow);
         header.appendChild(headerMain);
 
-        // 证件照区域（仅允许安全的内嵌位图 DataURL，关闭时不创建 img 节点）
+        // 证件照区域（仅允许安全内嵌位图 DataURL，关闭时不创建 img 节点）
         var photoBox = document.createElement("div");
         var photoVisible = Boolean(state.meta && state.meta.showPhoto);
         photoBox.className = "photo-box" + (photoVisible ? "" : " hidden");
@@ -1371,27 +1528,23 @@
         header.appendChild(photoBox);
         sheet.appendChild(header);
 
-        // 2. 主体容器（现代轻双栏 vs 单栏）
+        // 2. 顶部定位摘要卡（支持 summaryBox 字符串，也向后兼容旧版 summary 数组）
+        var calloutEl = null;
+        if (typeof state.summaryBox === "string" && state.summaryBox.trim()) {
+          calloutEl = document.createElement("div");
+          calloutEl.className = "summary-callout";
+          calloutEl.appendChild(makeEditable("p", "", state.summaryBox, "summaryBox"));
+        } else if (Array.isArray(state.summary) && state.summary.length > 0) {
+          calloutEl = document.createElement("div");
+          calloutEl.className = "summary-callout";
+          state.summary.forEach(function (line, idx) {
+            calloutEl.appendChild(makeEditable("p", "", line, "summary." + idx));
+          });
+        }
+
+        // 3. 主体容器（现代轻双栏 vs 单栏）
         var body = document.createElement("div");
         body.className = "resume-body";
-
-        var summarySec = null;
-        if (Array.isArray(state.summary) && state.summary.length > 0) {
-          summarySec = document.createElement("section");
-          summarySec.className = "resume-section";
-          var title = document.createElement("h2");
-          title.className = "section-title";
-          title.textContent = "个人优势";
-          summarySec.appendChild(title);
-          var ul = document.createElement("ul");
-          ul.className = "summary-list";
-          state.summary.forEach(function (line, idx) {
-            var li = document.createElement("li");
-            li.appendChild(makeEditable("span", "", line, "summary." + idx));
-            ul.appendChild(li);
-          });
-          summarySec.appendChild(ul);
-        }
 
         if (template === "modern") {
           var colSide = document.createElement("aside");
@@ -1399,7 +1552,7 @@
           var colMain = document.createElement("div");
           colMain.className = "col-main";
 
-          if (summarySec) colMain.appendChild(summarySec);
+          if (calloutEl) colMain.appendChild(calloutEl);
           (state.sections || []).forEach(function (sec, idx) {
             var node = renderSection(sec, idx, template);
             if (sec.placement === "sidebar") {
@@ -1411,7 +1564,7 @@
           body.appendChild(colSide);
           body.appendChild(colMain);
         } else {
-          if (summarySec) body.appendChild(summarySec);
+          if (calloutEl) body.appendChild(calloutEl);
           (state.sections || []).forEach(function (sec, idx) {
             body.appendChild(renderSection(sec, idx, template));
           });
@@ -1421,14 +1574,13 @@
         scheduleMeasure();
       }
 
-      // ==================== A4 分页标尺与版面填充率测算（对齐打印可用高度 273mm） ====================
+      // ==================== A4 分页标尺与版面填充率测算（对齐打印可用高度 275mm） ====================
       function measurePages() {
         var sheet = document.getElementById("resume-sheet");
         var guides = document.getElementById("page-guides");
         var statusEl = document.getElementById("page-status");
         if (!sheet || !guides || !statusEl) return { pages: 1, ratio: 1 };
 
-        // 临时释放 min-height 以测真实内容高度
         var prevMin = sheet.style.minHeight;
         sheet.style.minHeight = "0px";
         var style = window.getComputedStyle(sheet);
@@ -1441,10 +1593,8 @@
         var ratio = contentHeightPx / printablePagePx;
         var pageCount = Math.max(1, Math.ceil(ratio - 0.01));
 
-        // 纸张预览高度 = 页数 × 可打印高度 + 上下页边距
         sheet.style.minHeight = (pageCount * PRINT_CONTENT_HEIGHT_MM + PRINT_MARGIN_Y_MM * 2) + "mm";
 
-        // 绘制分页虚线标尺（与 @page margin 12mm 对齐）
         guides.innerHTML = "";
         for (var p = 1; p < pageCount; p++) {
           var line = document.createElement("div");
@@ -1484,24 +1634,22 @@
         scheduleMeasure._t = setTimeout(measurePages, 30);
       }
 
-      // 将 0~100 的松紧度滑块映射到安全可读参数（0最紧凑但锁死底线，100最舒展）
       function applyDensityValue(val) {
         var t = Math.max(0, Math.min(100, Number(val))) / 100;
         var meta = state.meta;
         meta.density = Math.round(t * 100);
         meta.fontSizePx = Number((MIN_FONT_PX + t * (MAX_FONT_PX - MIN_FONT_PX)).toFixed(2));
         meta.lineHeight = Number((MIN_LINE_HEIGHT + t * (MAX_LINE_HEIGHT - MIN_LINE_HEIGHT)).toFixed(2));
-        meta.sectionGapPx = Math.round(9 + t * 11);
-        meta.itemGapPx = Math.round(6 + t * 8);
-        meta.pagePaddingYmm = Number((10 + t * 6).toFixed(1));
-        meta.pagePaddingXmm = Number((11 + t * 5).toFixed(1));
+        meta.sectionGapPx = Math.round(8 + t * 11);
+        meta.itemGapPx = Math.round(5 + t * 8);
+        meta.pagePaddingYmm = Number((9.5 + t * 5.5).toFixed(1));
+        meta.pagePaddingXmm = Number((11 + t * 4.5).toFixed(1));
         applyThemeAndLayout();
         return measurePages();
       }
 
-      // 一键匀称排版：0.75~1.15 页自动匀满 1 页；超出合理范围舒展均衡到 2 页
       function autoFitLayout() {
-        var base = applyDensityValue(50);
+        var base = applyDensityValue(45);
         var targetRatio = base.ratio;
 
         if (targetRatio >= 0.72 && targetRatio <= 1.18) {
@@ -1553,7 +1701,6 @@
         }
       }
 
-      // 导出更新后的单文件 HTML（统一转义全部 < 为 \u003c，避免 HTML5 解析陷阱与数据改写）
       async function exportUpdatedHtml() {
         var jsonText = JSON.stringify(state, null, 2).replace(/</g, "\\u003c");
         var dataScript = document.getElementById("resume-data");
@@ -1603,7 +1750,6 @@
         showToast("已下载 " + safeName + "，替换本地文件即可供 AI 续改");
       }
 
-      // ==================== 绑定工具栏交互 ====================
       document.getElementById("template-select").addEventListener("change", function (e) {
         state.meta.template = e.target.value;
         persistLocal();
