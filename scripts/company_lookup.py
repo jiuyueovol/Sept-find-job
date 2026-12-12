@@ -338,8 +338,16 @@ def lookup_company(company_name, jd_text="", *, candidates=None, skip_disambigua
             return _result(identity, "cache", cached_data, jd_text, exhausted, skipped,
                            cached_source=cached["source"], today=today)
 
-    config_manager.clear_expired_breakers(home=home, now=now)
-    providers = config_manager.load_config(home)["providers"]
+    loaded = config_manager.load_config(home)
+    providers = loaded["providers"]
+    breakers = loaded["circuit_breakers"]
+    day = today.isoformat()
+    warnings = []
+    if any(not config_manager._active_on(record, day) for record in breakers.values()):
+        try:
+            config_manager.clear_expired_breakers(home=home, now=now)
+        except OSError:
+            warnings.append("未能清理已过期的额度熔断记录（本地配置不可写），本次查询已按当日日期自动忽略。")
     configured = []
     for provider in config_manager.PROVIDERS:
         settings = providers[provider]
@@ -355,7 +363,10 @@ def lookup_company(company_name, jd_text="", *, candidates=None, skip_disambigua
         try:
             data, mismatch = _query_provider(provider, name, expected, settings, fetcher, transport, timeout)
         except QuotaExhausted:
-            config_manager.trip_circuit_breaker(provider, "当日积分或额度已用完", home=home, now=now)
+            try:
+                config_manager.trip_circuit_breaker(provider, "当日积分或额度已用完", home=home, now=now)
+            except OSError:
+                warnings.append(f"{PROVIDER_LABELS[provider]}当日额度已用完，但未能保存本地熔断记录（本地配置不可写）。")
             exhausted.append(provider)
             continue
         except (OSError, HTTPException, ValueError, TypeError, AttributeError, ProviderError):
@@ -369,10 +380,10 @@ def lookup_company(company_name, jd_text="", *, candidates=None, skip_disambigua
             if mismatches and company_identity_match(data, expected) is not True:
                 skipped[provider] = "subject_unverified"
                 continue
-            warnings = _cache_result(cache_path, cache_key, provider, data, timestamp, ttl)
+            all_warnings = warnings + _cache_result(cache_path, cache_key, provider, data, timestamp, ttl)
             return _result(identity, provider, data, jd_text, exhausted, skipped,
                            _fallback_notice(exhausted, False, provider), today=today,
-                           mismatches=mismatches, warnings=warnings)
+                           mismatches=mismatches, warnings=all_warnings)
         skipped[provider] = "no_result"
 
     if web_search_result is None and web_search is not None:
@@ -387,10 +398,10 @@ def lookup_company(company_name, jd_text="", *, candidates=None, skip_disambigua
         data = None
     source = "web_search" if data else "jd_only"
     all_exhausted = bool(configured) and set(configured) == set(exhausted)
-    warnings = _cache_result(cache_path, cache_key, source, data, timestamp, ttl)
+    all_warnings = warnings + _cache_result(cache_path, cache_key, source, data, timestamp, ttl)
     return _result(identity, source, data, jd_text, exhausted, skipped,
                    _fallback_notice(exhausted, all_exhausted, source), today=today,
-                   mismatches=mismatches, warnings=warnings)
+                   mismatches=mismatches, warnings=all_warnings)
 
 
 def main(argv=None):

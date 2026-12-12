@@ -313,12 +313,16 @@ def _public_provider(provider, settings):
 
 
 def status(*, home=None, now=None):
-    at = _local_now(now)
-    clear_expired_breakers(home=home, now=at)
+    """Read provider configuration and currently active local-date circuit breakers without writing."""
+    day = _local_now(now).date().isoformat()
     config = load_config(home)
+    active_breakers = {
+        provider: record for provider, record in config["circuit_breakers"].items()
+        if _active_on(record, day)
+    }
     return {
         "providers": {name: _public_provider(name, config["providers"][name]) for name in PROVIDERS},
-        "circuit_breakers": config["circuit_breakers"],
+        "circuit_breakers": active_breakers,
     }
 
 

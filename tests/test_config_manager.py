@@ -252,6 +252,21 @@ class ConfigManagerTests(unittest.TestCase):
         result = self.cli("set", "--provider", "qichacha", "--endpoint", "not-a-url", code=1)
         self.assertIn("配置", result["error"])
 
+    def test_status_is_read_only_and_filters_expired_breakers_without_locking(self):
+        before = datetime(2026, 12, 10, 18, 0)
+        after = datetime(2026, 12, 12, 12, 0)
+        config.set_provider("qichacha", api_key="secret-key")
+        config.trip_circuit_breaker("qichacha", "额度耗尽", now=before)
+        lock_file = self.home / "config.json.lock"
+        lock_file.unlink(missing_ok=True)
+        with patch.object(config, "file_lock", side_effect=PermissionError("read-only home")):
+            current = config.status(now=after)
+            same_day = config.status(now=before)
+        self.assertTrue(current["providers"]["qichacha"]["configured"])
+        self.assertEqual(current["circuit_breakers"], {})
+        self.assertIn("qichacha", same_day["circuit_breakers"])
+        self.assertFalse(lock_file.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

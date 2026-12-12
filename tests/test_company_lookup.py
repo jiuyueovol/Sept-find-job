@@ -293,6 +293,33 @@ class CompanyLookupTests(unittest.TestCase):
                 self.assertTrue(result["risk_assessment"]["company_verified"])
                 self.assertIn("写入本地缓存失败", result["warnings"][0])
 
+    def test_read_only_home_ignores_expired_breaker_and_preserves_fallback_on_quota(self):
+        self.configure("qichacha", "tianyancha")
+        yesterday = DAY - timedelta(days=1)
+        config.trip_circuit_breaker("qichacha", "昨日额度耗尽", home=self.home, now=yesterday)
+        with (patch.object(config, "file_lock", side_effect=PermissionError("read-only")),
+              patch.object(lookup, "file_lock", side_effect=PermissionError("read-only"))):
+            # 1) Expired breaker on read-only home warns but still queries qichacha and returns data.
+            payload = {"name": COMPANY, "industry": "软件"}
+            result = self.lookup(fetcher=Mock(return_value=payload))
+            self.assertEqual(result["source"], "qichacha")
+            self.assertEqual(result["company_data"], payload)
+            self.assertTrue(any("过期" in w for w in result["warnings"]))
+            self.assertTrue(any("写入本地缓存失败" in w for w in result["warnings"]))
+            # 2) Quota exhaustion on read-only home warns but still falls back to tianyancha.
+            fallback_fetcher = Mock(side_effect=[{"message": "今日额度已用完"}, payload])
+            fallback = self.lookup(fetcher=fallback_fetcher)
+            self.assertEqual(fallback["source"], "tianyancha")
+            self.assertEqual(fallback["exhausted_providers"], ["qichacha"])
+            self.assertTrue(any("未能保存本地熔断记录" in w for w in fallback["warnings"]))
+        # 3) No expired breakers on read-only home does not attempt config lock or warn on clear.
+        config.reset_breaker(home=self.home)
+        with (patch.object(config, "file_lock", side_effect=PermissionError("read-only")),
+              patch.object(lookup, "file_lock", side_effect=PermissionError("read-only"))):
+            clean = self.lookup(fetcher=Mock(return_value=payload), cache_ttl_days=0)
+            self.assertEqual(clean["source"], "qichacha")
+            self.assertEqual(clean["warnings"], [])
+
     def test_protocol_errors_in_transport_response_and_fetcher_fall_through(self):
         self.configure("qichacha", "tianyancha")
         class BrokenResponse(Response):
