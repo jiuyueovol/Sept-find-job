@@ -113,6 +113,59 @@ def _quality_issue(level, code, message, **details):
     return {"level": level, "code": code, "message": message, **details}
 
 
+# Keep this grammar in sync with normalizeSafeUrl in the standalone templates.
+_EXTERNAL = re.compile(
+    r"(?:https?://)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+"
+    r"[a-z]{2,63}(?::([0-9]{1,5}))?(?:[/?#].*)?", re.I | re.ASCII
+)
+
+
+def _safe_url(value):
+    if not isinstance(value, str) or re.search(r"[\s\x00-\x1f\x7f-\x9f\ufeff\\]", value):
+        return False
+    match = _EXTERNAL.fullmatch(value)
+    return bool(match and int(match[1] or 0) <= 65535)
+
+
+def _link_issues(profile, sections):
+    def check(value, path):
+        if not _safe_url(value):
+            yield _quality_issue("error", "invalid_link_url", f"{path} 不是安全的 HTTP(S) 外链。", path=path)
+
+    links = profile.get("links")
+    for i, link in enumerate(links if isinstance(links, list) else []):
+        if not isinstance(link, dict):
+            continue
+        value = link.get("value")
+        if "url" in link:
+            yield from check(link["url"], f"profile.links[{i}].url")
+        elif isinstance(value, str) and not _safe_url(value):
+            # Free text is allowed, but do not silently accept disguised schemes.
+            compact = re.sub(r"[\s\x00-\x1f\x7f-\x9f\ufeff]", "", value)
+            if re.match(r"^(?:[a-zA-Z][a-zA-Z0-9+.-]*:|[/\\]{2})", compact):
+                yield from check(value, f"profile.links[{i}].value")
+
+    for i, section in enumerate(sections):
+        if not isinstance(section, dict) or section.get("type") != "timeline":
+            continue
+        items = section.get("items")
+        for j, item in enumerate(items if isinstance(items, list) else []):
+            if not isinstance(item, dict):
+                continue
+            path = f"sections[{i}].items[{j}]"
+            for key in ("links", "link", "url"):
+                if key not in item:
+                    continue
+                entries = item[key] if key == "links" else [item[key]]
+                if not isinstance(entries, list):
+                    yield from check(None, f"{path}.{key}")
+                    continue
+                for k, entry in enumerate(entries):
+                    value = entry.get("url") if key != "url" and isinstance(entry, dict) else entry
+                    suffix = f"[{k}]" if key == "links" else ""
+                    yield from check(value, f"{path}.{key}{suffix}")
+
+
 def validate_resume_quality(resume_data):
     """Check structured resume JSON against module1 density, anchoring, and anti-bloat rules."""
     if isinstance(resume_data, (str, os.PathLike)):
@@ -179,6 +232,16 @@ def validate_resume_quality(resume_data):
                     section=sec_title,
                 ))
 
+    issues.extend(_link_issues(profile, sections))
+    if len(timeline_sections) >= 2:
+        for index in range(timeline_sections[0][0] + 1, timeline_sections[-1][0]):
+            section = sections[index]
+            if isinstance(section, dict) and section.get("type") == "skills":
+                issues.append(_quality_issue(
+                    "warning", "skills_splits_timeline_sections",
+                    "建议将技能移到经历模块之后，保持经历连续。", section_index=index,
+                ))
+
     total_timeline_items = 0
     total_highlights = 0
     body_has_bold_anchor = False
@@ -197,6 +260,9 @@ def validate_resume_quality(resume_data):
             continue
         if not items:
             continue
+        dated = [isinstance(it, dict) and isinstance(it.get("period"), str)
+                 and bool(it["period"].strip()) for it in items]
+        has_dates = any(dated)
         for item_idx, item in enumerate(items):
             if not isinstance(item, dict):
                 issues.append(_quality_issue(
@@ -205,6 +271,12 @@ def validate_resume_quality(resume_data):
                     section=sec_title, item_index=item_idx,
                 ))
                 continue
+            if has_dates and not dated[item_idx]:
+                issues.append(_quality_issue(
+                    "warning", "missing_timeline_period",
+                    f"「{sec_title}」第 {item_idx + 1} 条缺少时间，请核实后补充。",
+                    section=sec_title, item_index=item_idx,
+                ))
             total_timeline_items += 1
             org = item.get("organization") or f"第 {item_idx + 1} 条经历"
             subtitle = item.get("subtitle")
@@ -317,14 +389,18 @@ def render_resume(resume_data, output_path, template=None, *, register=False, tr
     if photo is not None and photo != "" and not _valid_photo(photo):
         raise ValueError("profile.photo 必须是有效的 Base64 图片数据 URL")
     for key in ("summary", "sections"):
-        if not isinstance(data.setdefault(key, []), list):
+        if not isinstance(data.get(key, []), list):
             raise ValueError(f"{key} 应为 JSON 数组")
-    for index, section in enumerate(data["sections"]):
+    for index, section in enumerate(data.get("sections", [])):
         if not isinstance(section, dict):
             raise ValueError(f"sections[{index}] 应为 JSON 对象")
     template = template or meta.get("template") or "classic"
     if not isinstance(template, str) or template not in TEMPLATES:
         raise ValueError("未知简历模板")
+    if not strict:
+        invalid = next(_link_issues(profile, data.get("sections", [])), None)
+        if invalid:
+            raise ValueError("invalid_link_url: " + invalid["message"])
     quality = validate_resume_quality(data) if strict else None
     if strict and not quality["ok"]:
         raise ResumeQualityError(quality["issues"])

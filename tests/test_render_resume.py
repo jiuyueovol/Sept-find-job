@@ -266,6 +266,60 @@ class RenderResumeTests(unittest.TestCase):
         self.assertEqual(self.cli("scan-materials", str(materials))["files"], ["案例.md"])
         self.assertIn("无法处理", self.cli("extract", str(source), code=1)["error"])
 
+    def test_print_uses_a4_width_for_stage_and_sheet(self):
+        for filename in renderer.TEMPLATES.values():
+            html = (renderer.TEMPLATE_DIR / filename).read_text(encoding="utf-8")
+            css = html.split("@media print", 1)[1].split("</style>", 1)[0]
+            for selector in (".sheet-stage", ".sheet"):
+                with self.subTest(template=filename, selector=selector):
+                    self.assertRegex(css, re.escape(selector) + r"\s*\{[^}]*\bwidth:\s*210mm\s*!important;")
+
+    def test_official_examples_strict_and_links_roundtrip(self):
+        for name in ("sample-1page-operations", "sample-2page-backend"):
+            data = json.loads((ROOT / "examples" / (name + ".json")).read_text(encoding="utf-8"))
+            self.assertEqual(renderer.validate_resume_quality(data), {"ok": True, "issues": []})
+            output = self.root / (name + ".html")
+            renderer.render_resume(data, output, strict=True)
+            self.assertEqual(renderer.extract_resume_data(output), data)
+        items = data["sections"][0]["items"]
+        items[0]["link"] = "https://example.org/a?x=1&b=2"
+        items[1]["link"] = {"label": "<项目>", "url": "example.org/b"}
+        items[2].update(url="http://example.org/c", linkLabel="作品")
+        data["profile"]["links"].extend([{"value": "example.org/demo"}, {"value": "仅限面谈"}])
+        renderer.render_resume(data, output, strict=True)
+        self.assertEqual(renderer.extract_resume_data(output), data)
+
+    def test_unsafe_links_block_even_non_strict(self):
+        output = self.root / "existing.html"
+        output.write_text("original", encoding="utf-8")
+        for url in ("javascript:alert(1)", "DATA:text/html,x", "vbscript:x", "file:///x",
+                    "//evil.com", "java\nscript:x", "ht tps://evil.com", "\x00https://evil.com"):
+            for field in ({"links": [{"url": url}]}, {"link": url}, {"link": {"url": url}},
+                          {"url": url}, {"profile": {"links": [{"value": url}]}},
+                          {"profile": {"links": [{"value": "作品", "url": url}]}}):
+                with self.subTest(field=field):
+                    data = field if "profile" in field else {"sections": [{"type": "timeline", "items": [field]}]}
+                    issues = renderer.validate_resume_quality(data)["issues"]
+                    self.assertIn(("error", "invalid_link_url"), [(i["level"], i["code"]) for i in issues])
+                    with self.assertRaisesRegex(ValueError, "invalid_link_url"):
+                        renderer.render_resume(data, output)
+                    self.assertEqual(output.read_text(encoding="utf-8"), "original")
+
+    def test_timeline_consistency_warnings(self):
+        data = json.loads((ROOT / "examples/sample-2page-backend.json").read_text(encoding="utf-8"))
+        sections = data["sections"]
+        for item in sections[1]["items"]:
+            item.pop("period")
+        self.assertEqual(renderer.validate_resume_quality(data)["issues"], [])
+        sections[0]["items"][1]["period"] = " "
+        sections.insert(1, sections.pop(3))
+        result = renderer.validate_resume_quality(data)
+        self.assertTrue(result["ok"])
+        self.assertCountEqual([(i["level"], i["code"]) for i in result["issues"]],
+                              [("warning", "skills_splits_timeline_sections"),
+                               ("warning", "missing_timeline_period")])
+        renderer.render_resume(data, self.root / "warnings.html", strict=True)
+
     def test_templates_include_frontend_security_hardening(self):
         node = shutil.which("node")
         for filename in renderer.TEMPLATES.values():
@@ -280,7 +334,8 @@ class RenderResumeTests(unittest.TestCase):
                     "sanitizeTemplate",
                     "MAX_PHOTO_FILE_BYTES",
                     "isSafePhotoDataUrl(dataUrl)",
-                    "cloneDataScript.textContent",
+                    "cloneDataScript.textContent", "cloneSheet.innerHTML", "isSafeExternalUrl",
+                    "normalizeSafeUrl", "continuation-head", "page-footer", "page-header",
                 ):
                     self.assertIn(marker, html)
                 scripts = re.findall(r"<script(?:\s[^>]*)?>(.*?)</script>", html, re.S)
@@ -292,7 +347,6 @@ class RenderResumeTests(unittest.TestCase):
                     check = subprocess.run([node, "--check", str(script_file)], capture_output=True, timeout=15)
                     self.assertEqual(check.returncode, 0, check.stderr.decode("utf-8", errors="replace"))
         if node:
-            classic_script = self.root / "classic-single.js"
             harness_file = self.root / "harness.js"
             harness_file.write_text(
                 "const fs = require('fs');\n"
@@ -304,15 +358,28 @@ class RenderResumeTests(unittest.TestCase):
                 "  'const MAX_PHOTO_FILE_BYTES = 3 * 1024 * 1024;',\n"
                 "  'const FORBIDDEN_PATH_KEYS = { __proto__: true, constructor: true, prototype: true };',\n"
                 "];\n"
-                "for (const name of ['sanitizeTemplate', 'clampFinite', 'escapeJsonForScript', 'isSafePhotoDataUrl', 'formatEditableHtml', 'setByPath']) {\n"
+                "for (const name of ['sanitizeTemplate', 'clampFinite', 'escapeJsonForScript', 'isSafePhotoDataUrl', 'formatEditableHtml', 'setByPath', 'normalizeSafeUrl', 'isSafeExternalUrl', 'timelineLinks', 'externalLink', 'continuationTitle', 'pageLabel']) {\n"
                 "  const m = src.match(new RegExp('function ' + name + '[\\\\s\\\\S]*?\\\\n      \\\\}'));\n"
                 "  assert(m, 'missing ' + name);\n"
                 "  parts.push(m[0]);\n"
                 "}\n"
-                "parts.push('module.exports = { sanitizeTemplate, clampFinite, escapeJsonForScript, isSafePhotoDataUrl, formatEditableHtml, setByPath };');\n"
-                "const ctx = { module: { exports: {} } };\n"
+                "parts.push('module.exports = { sanitizeTemplate, clampFinite, escapeJsonForScript, isSafePhotoDataUrl, formatEditableHtml, setByPath, normalizeSafeUrl, isSafeExternalUrl, timelineLinks, externalLink, continuationTitle, pageLabel };');\n"
+                "const ctx = { document: { createElement: tag => ({tag}) }, module: { exports: {} } };\n"
                 "vm.runInNewContext(parts.join('\\n'), ctx);\n"
                 "const h = ctx.module.exports;\n"
+                "for (const bad of ['javascript:x','DATA:x','VbScript:x','file:///x','//evil.org','java\\tscript:x','ht tps://evil.org','https://bad.org/\\x00','https://x.org:65536']) {\n"
+                "  assert(!h.isSafeExternalUrl(bad)); assert.strictEqual(h.externalLink({url:bad}), null);\n"
+                "}\n"
+                "assert.strictEqual(h.normalizeSafeUrl('http://host.org'), 'http://host.org');\n"
+                "const a = h.externalLink(h.timelineLinks({links:[{url:'demo.org/p?q=1'}]})[0]);\n"
+                "assert.deepStrictEqual([a.tag,a.href,a.target,a.rel,a.textContent,a.contentEditable],['a','https://demo.org/p?q=1','_blank','noopener noreferrer','demo.org/p ↗','false']);\n"
+                "assert.strictEqual(h.externalLink(h.timelineLinks({link:'demo.org'})[0]).href,'https://demo.org');\n"
+                "assert.strictEqual(h.externalLink(h.timelineLinks({url:'demo.org',linkLabel:'<b>'})[0]).textContent,'<b> ↗');\n"
+                "const sec = {type:'timeline',title:'项目'};\n"
+                "assert.strictEqual(h.continuationTitle(sec,0),'');\n"
+                "assert.strictEqual(h.continuationTitle(sec,1),'项目（续）');\n"
+                "assert.strictEqual(h.continuationTitle({type:'skills',title:'技能'},1),'技能（续）');\n"
+                "assert.strictEqual(h.pageLabel(1,2),'01 / 02');\n"
                 "assert.strictEqual(h.sanitizeTemplate('modern'), 'modern');\n"
                 "assert.strictEqual(h.sanitizeTemplate('toString'), 'classic');\n"
                 "assert.strictEqual(h.sanitizeTemplate('constructor'), 'classic');\n"
@@ -340,8 +407,10 @@ class RenderResumeTests(unittest.TestCase):
                 "assert.strictEqual(obj.profile.name, 'B');\n",
                 encoding="utf-8",
             )
-            run = subprocess.run([node, str(harness_file), str(classic_script)], capture_output=True, timeout=15)
-            self.assertEqual(run.returncode, 0, run.stderr.decode("utf-8", errors="replace"))
+            for filename in renderer.TEMPLATES.values():
+                script = self.root / f"{Path(filename).stem}.js"
+                run = subprocess.run([node, str(harness_file), str(script)], capture_output=True, timeout=15)
+                self.assertEqual(run.returncode, 0, run.stderr.decode("utf-8", errors="replace"))
 
 
     def test_register_prevalidation_prevents_overwriting_output_on_invalid_home(self):

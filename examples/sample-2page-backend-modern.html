@@ -231,7 +231,7 @@
       min-height: 297mm;
       background: var(--paper-bg);
       box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
-      padding: var(--page-pad-y) var(--page-pad-x);
+      padding: 0;
       font-size: var(--resume-font-size);
       line-height: var(--resume-line-height);
       color: var(--ink);
@@ -776,9 +776,69 @@
     }
 
     /* ==================== 严格 A4 打印规则 ==================== */
+    .external-link {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .entry-title-group .external-link { font-size: .9em; }
+    .sheet[data-template="executive"] .contact-row .external-link { color: white; }
+    .entry-card { position: relative; }
+    .bullet-actions, .item-add-btn {
+      position: absolute;
+      right: -21px;
+      top: 0;
+      z-index: 1;
+    }
+    .item-add-btn { top: auto; bottom: -8px; right: 0; }
+    .item-add-btn, .bullet-actions { pointer-events: none; }
+    .entry-card:hover .item-add-btn, li:hover > .bullet-actions { pointer-events: auto; }
+    .resume-page {
+      position: relative;
+      height: 297mm;
+      padding: var(--page-pad-y) var(--page-pad-x);
+      display: flow-root;
+    }
+    .resume-page + .resume-page { break-before: page; }
+    .resume-page .resume-section { display: flow-root; }
+    .col-sidebar:empty { visibility: hidden; }
+    .page-header, .page-footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      font-size: 11.5px;
+      line-height: 18px;
+      color: var(--ink-muted);
+    }
+    .page-header span, .page-footer span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .page-header span:first-child, .page-footer span:last-child {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .page-footer span:last-child { flex: none; letter-spacing: 1px; }
+    .page-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+    .page-footer {
+      position: absolute;
+      bottom: var(--page-pad-y);
+      left: var(--page-pad-x);
+      right: var(--page-pad-x);
+      border-top: 1px solid var(--border);
+      padding-top: 6px;
+    }
     @page {
       size: A4 portrait;
-      margin: 11mm 13mm;
+      margin: 0;
     }
 
     @media print {
@@ -807,12 +867,12 @@
       }
 
       .sheet-stage {
-        width: auto !important;
+        width: 210mm !important;
         margin: 0 !important;
       }
 
       .sheet {
-        width: auto !important;
+        width: 210mm !important;
         min-height: auto !important;
         padding: 0 !important;
         margin: 0 !important;
@@ -828,7 +888,6 @@
       .placeholder-token {
         background: transparent !important;
         color: inherit !important;
-        padding: 0 !important;
       }
 
       .section-head {
@@ -843,11 +902,6 @@
         page-break-inside: avoid !important;
       }
 
-      [data-page-pushed="true"] {
-        margin-top: 0 !important;
-        break-before: page !important;
-        page-break-before: always !important;
-      }
     }
   </style>
 </head>
@@ -936,7 +990,6 @@
   "profile": {
     "name": "周明远",
     "targetRole": "资深后端架构师 / 技术负责人（高并发分布式系统）",
-    "tagline": "9年大型分布式交易与基础架构研发经验 · 主导过十万级 QPS 核心链路稳定性治理与云原生演进",
     "photo": "",
     "contacts": [
       {
@@ -958,20 +1011,12 @@
     ],
     "links": [
       {
-        "label": "GitHub",
-        "value": "github.com/zhoumingyuan-demo"
-      },
-      {
-        "label": "技术博客",
-        "value": "blog.example.com/arch"
+        "label": "作品集",
+        "value": "架构案例（示例）",
+        "url": "https://example.com/architecture"
       }
     ]
   },
-  "summary": [
-    "9 年高并发互联网后端与分布式基础架构经验，精通 Go / Java 双技术栈，具备从 0 到 1 构建高可用交易支付、实时风控与微服务治理平台的实战能力。",
-    "长期负责核心链路容量规划、全链路压测与成本治理，带领 15 人后端团队连续 24 个月保持核心交易系统可用性 99.995% 以上。",
-    "擅长复杂遗留系统平滑拆分与渐进式重构，注重工程规范、可观测性建设与跨团队技术方案落地。"
-  ],
   "sections": [
     {
       "id": "work",
@@ -984,39 +1029,40 @@
           "role": "资深后端架构师 / 交易架构组负责人",
           "period": "2022.02 - 至今",
           "location": "北京",
-          "summary": "负责公司核心订单、清结算及高可用中间件底座的架构演进，统筹 15 人研发团队的季度技术路线与稳定性保障。",
           "highlights": [
-            "主导订单与库存核心链路异地多活改造，基于单元化路由与异步最终一致性方案，将跨机房故障切换 RTO 从 18 分钟降至 45 秒内。",
-            "设计并落地新一代分布式限流与自适应熔断网关（Go + Envoy），平稳承接大促峰值 120,000 QPS，P99 延迟稳定控制在 32ms 以内。",
-            "推进冷热数据分级存储与 TiDB / MySQL 混部治理，年度云数据库与计算资源成本节省约 28%（约 [待补充具体数据] 万元/年）。",
-            "建立全链路 Trace、慢查询治理与混沌演练常态化机制，全年 P1 及以上线上故障数同比下降 75%。"
-          ]
+            "**异地多活**：主导订单与库存核心链路异地多活改造，基于单元化路由与异步最终一致性方案，将跨机房故障切换 RTO 从 **18 分钟**降至 **45 秒**内。",
+            "**网关治理**：设计并落地新一代分布式限流与自适应熔断网关（Go + Envoy），平稳承接大促峰值 **120,000 QPS**，P99 延迟稳定控制在 **32ms** 以内。",
+            "**资源成本**：推进冷热数据分级存储与 TiDB / MySQL 混部治理，年度云数据库与计算资源成本节省约 **28%**。",
+            "**故障预防**：建立全链路 Trace、慢查询治理与混沌演练常态化机制，全年 P1 及以上线上故障数同比下降 **75%**。"
+          ],
+          "subtitle": "负责公司核心订单、清结算及高可用中间件底座的架构演进，统筹 15 人研发团队的季度技术路线与稳定性保障。"
         },
         {
           "organization": "极光数科信息技术有限公司",
           "role": "高级后端研发工程师 / 核心系统主程",
           "period": "2019.04 - 2022.01",
           "location": "北京",
-          "summary": "负责企业级风控决策引擎与实时事件流计算平台研发，支撑金融与电商多行业客户接入。",
           "highlights": [
-            "从 0 到 1 设计规则引擎 DSL 与热加载执行框架，支持运营侧秒级发布风控策略，单节点吞吐量提升 3.4 倍。",
-            "重构 Kafka + Flink 实时特征聚合管道，解决热点 Key 倾斜导致的消费积压问题，端到端特征计算延迟由 800ms 降至 90ms。",
-            "主导开放平台 OpenAPI 鉴权、租户隔离与计费计量体系建设，支撑外部签约企业客户从 40 家增长至 260+ 家。",
-            "编写团队 Go 研发规范、代码审查清单与自动化集成测试脚手架，新人上手周期缩短 40%。"
-          ]
+            "**策略发布**：从 0 到 1 设计规则引擎 DSL 与热加载执行框架，支持运营侧秒级发布风控策略，单节点吞吐量提升 **3.4 倍**。",
+            "**特征计算**：重构 Kafka + Flink 实时特征聚合管道，解决热点 Key 倾斜导致的消费积压问题，端到端特征计算延迟由 **800ms** 降至 **90ms**。",
+            "**开放平台**：主导开放平台 OpenAPI 鉴权、租户隔离与计费计量体系建设，支撑外部签约企业客户从 **40 家**增长至 **260+ 家**。",
+            "**团队协作**：编写团队 Go 研发规范、代码审查清单与自动化集成测试脚手架，新人上手周期缩短 **40%**。"
+          ],
+          "subtitle": "负责企业级风控决策引擎与实时事件流计算平台研发，支撑金融与电商多行业客户接入。"
         },
         {
           "organization": "星火在线教育科技有限公司",
           "role": "后端研发工程师",
           "period": "2017.07 - 2019.03",
           "location": "北京",
-          "summary": "参与直播课堂调度、作业批改与用户中心等业务微服务开发与日常运维优化。",
           "highlights": [
-            "负责千万级用户题库检索与 Redis 多级缓存改造，高峰期数据库读压力下降 68%，彻底消除晚高峰缓存雪崩隐患。",
-            "设计基于消息队列的异步课后报告生成服务，将高峰期任务积压时间从 40 分钟压缩至 3 分钟以内。"
-          ]
+            "**检索缓存**：负责千万级用户题库检索与 Redis 多级缓存改造，高峰期数据库读压力下降 **68%**，彻底消除晚高峰缓存雪崩隐患。",
+            "**异步调度**：设计基于消息队列的异步课后报告生成服务，将高峰期任务积压时间从 **40 分钟**压缩至 **3 分钟**以内。"
+          ],
+          "subtitle": "参与直播课堂调度、作业批改与用户中心等业务微服务开发与日常运维优化。"
         }
-      ]
+      ],
+      "subtitle": "EXPERIENCE"
     },
     {
       "id": "projects",
@@ -1029,10 +1075,16 @@
           "role": "总架构师",
           "period": "2023.03 - 2024.01",
           "location": "",
-          "summary": "原有单体订单库数据量突破 18 亿行，大促期间锁表频发且无法水平扩展，需在零停机前提下完成彻底重构。",
           "highlights": [
-            "制定「双写 + 异步对账 + 灰度切流 + 一键回滚」四阶段无损迁移方案，历时 4 个月完成 18 亿历史订单零差错迁移。",
-            "引入分布式全局有序 ID 生成器与分区归档策略，核心下单接口 TPS 上限提升 4.2 倍，支持未来 5 年业务自然增长。"
+            "**数据迁移**：制定「双写 + 异步对账 + 灰度切流 + 一键回滚」四阶段无损迁移方案，历时 **4 个月**完成 **18 亿**历史订单零差错迁移。",
+            "**分区归档**：引入分布式全局有序 ID 生成器与分区归档策略，核心下单接口 TPS 上限提升 **4.2 倍**，支持未来 5 年业务自然增长。"
+          ],
+          "subtitle": "原有单体订单库数据量突破 18 亿行，大促期间锁表频发且无法水平扩展，需在零停机前提下完成彻底重构。",
+          "links": [
+            {
+              "label": "方案示例",
+              "url": "https://example.com/migration"
+            }
           ]
         },
         {
@@ -1040,23 +1092,25 @@
           "role": "技术负责人",
           "period": "2022.06 - 2022.12",
           "location": "",
-          "summary": "解决大促前容量评估全靠人工估算、影子数据容易污染生产库的问题。",
           "highlights": [
-            "基于上下文透传实现影子流量染色与影子表自动路由，覆盖 28 个核心微服务，压测准备周期从 2 周缩短至 2 天。",
-            "联合 SRE 团队构建统一指标大盘与根因定位告警规则，平均故障定位时间（MTTR）从 35 分钟降至 8 分钟。"
-          ]
+            "**流量隔离**：基于上下文透传实现影子流量染色与影子表自动路由，覆盖 **28 个**核心微服务，压测准备周期从 **2 周**缩短至 **2 天**。",
+            "**故障定位**：联合 SRE 团队构建统一指标大盘与根因定位告警规则，平均故障定位时间（MTTR）从 **35 分钟**降至 **8 分钟**。"
+          ],
+          "subtitle": "解决大促前容量评估全靠人工估算、影子数据容易污染生产库的问题。"
         },
         {
           "organization": "多租户实时风控特征平台 2.0",
           "role": "核心设计者",
           "period": "2020.08 - 2021.06",
           "location": "",
-          "summary": "为不同行业大客户提供低延迟、可回溯的实时反欺诈特征查询与离线样本一致性保障。",
           "highlights": [
-            "统一在线/离线特征计算口径，消除模型训练与线上推理的特征穿越偏差，客户侧模型 KS 指标提升 [待补充具体数据]。"
-          ]
+            "**特征查询**：面向不同行业客户提供低延迟、可回溯的实时反欺诈特征查询。",
+            "**样本一致性**：统一在线与离线特征计算口径，消除模型训练与线上推理的特征穿越偏差。"
+          ],
+          "subtitle": "实时反欺诈特征查询与离线样本一致性保障"
         }
-      ]
+      ],
+      "subtitle": "PROJECTS"
     },
     {
       "id": "education",
@@ -1078,7 +1132,8 @@
           "period": "2010.09 - 2014.06",
           "details": "国家励志奖学金 · ACM 校赛银奖"
         }
-      ]
+      ],
+      "subtitle": "EDUCATION"
     },
     {
       "id": "skills",
@@ -1125,7 +1180,8 @@
             "内部优秀导师"
           ]
         }
-      ]
+      ],
+      "subtitle": "SKILLS"
     },
     {
       "id": "community",
@@ -1135,9 +1191,22 @@
       "bullets": [
         "发明专利 1 项：《一种基于流量染色的分布式系统无损压测方法》（已授权）。",
         "维护内部开源 Go 微服务脚手架，被 12 条业务线采用。"
+      ],
+      "subtitle": "COMMUNITY"
+    },
+    {
+      "id": "strengths",
+      "type": "highlights",
+      "title": "核心优势",
+      "subtitle": "HIGHLIGHTS",
+      "placement": "main",
+      "items": [
+        "**迁移风险控制**：用双写、异步对账和灰度切流完成 18 亿历史订单迁移，保留一键回滚能力。",
+        "**跨团队协作**：联合 SRE 统一监控指标与告警规则，将平均故障定位时间从 35 分钟降至 8 分钟。"
       ]
     }
-  ]
+  ],
+  "summaryBox": "**9 年分布式系统研发经验**，主攻交易架构与实时风控。带领 **15 人**团队治理订单和清结算链路，连续 **24 个月**保持核心交易系统可用性 **99.995%** 以上。"
 }
   </script>
 
@@ -1150,10 +1219,6 @@
       var MAX_FONT_PX = 14.8;
       var MIN_LINE_HEIGHT = 1.45;
       var MAX_LINE_HEIGHT = 1.72;
-      var A4_HEIGHT_MM = 297;
-      var PRINT_MARGIN_Y_MM = 11;
-      var PRINT_CONTENT_HEIGHT_MM = A4_HEIGHT_MM - PRINT_MARGIN_Y_MM * 2; // 275mm
-      var MM_TO_PX = 96 / 25.4;
       var ALLOWED_TEMPLATES = { classic: true, executive: true, modern: true };
       var MAX_PHOTO_FILE_BYTES = 3 * 1024 * 1024;
       var FORBIDDEN_PATH_KEYS = { __proto__: true, constructor: true, prototype: true };
@@ -1207,7 +1272,7 @@
           var saved = localStorage.getItem(storageKey);
           if (saved) {
             var parsed = JSON.parse(saved);
-            if (parsed && parsed.baseHash === baseHash && parsed.data && parsed.data.profile && Array.isArray(parsed.data.sections)) {
+            if (parsed && parsed.baseHash === baseHash && parsed.data && parsed.data.profile && (parsed.data.sections === undefined || Array.isArray(parsed.data.sections))) {
               return parsed.data;
             }
           }
@@ -1410,6 +1475,37 @@
         return el;
       }
 
+      function normalizeSafeUrl(value) {
+        if (typeof value !== "string" || /[\s\x00-\x1f\x7f-\x9f\\]/.test(value)) return "";
+        const match = /^(?:https?:\/\/)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::([0-9]{1,5}))?(?:[/?#].*)?$/i.exec(value);
+        if (!match || Number(match[1] || 0) > 65535) return "";
+        return /^https?:\/\//i.test(value) ? value : "https://" + value;
+      }
+
+      function isSafeExternalUrl(value) {
+        return !!normalizeSafeUrl(value);
+      }
+
+      function timelineLinks(item) {
+        if (Array.isArray(item.links) && item.links.length) return item.links;
+        if (item.link) return [item.link];
+        return item.url ? [{ url: item.url, label: item.linkLabel }] : [];
+      }
+
+      function externalLink(link) {
+        const url = typeof link === "string" ? link : link && link.url;
+        if (!isSafeExternalUrl(url)) return null;
+        const a = document.createElement("a");
+        a.className = "external-link";
+        a.href = normalizeSafeUrl(url);
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.contentEditable = "false";
+        const short = url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, "").replace(/\/$/, "");
+        a.textContent = (link.label || short) + " ↗";
+        return a;
+      }
+
       function buildSectionHead(section, secIdx) {
         var head = document.createElement("div");
         head.className = "section-head";
@@ -1423,6 +1519,7 @@
       function renderSection(section, secIdx, template) {
         var secEl = document.createElement("section");
         secEl.className = "resume-section";
+        secEl.dataset.sectionIndex = secIdx;
         secEl.dataset.sectionId = section.id || ("sec-" + secIdx);
         secEl.appendChild(buildSectionHead(section, secIdx));
 
@@ -1442,6 +1539,10 @@
             if (item.role) {
               left.appendChild(makeEditable("span", "entry-role-inline", item.role, "sections." + secIdx + ".items." + itemIdx + ".role"));
             }
+            timelineLinks(item).forEach(link => {
+              const anchor = externalLink(link);
+              if (anchor) left.appendChild(anchor);
+            });
             head.appendChild(left);
 
             if (item.period || item.location) {
@@ -1661,7 +1762,8 @@
             lb.textContent = lk.label + "：";
             item.appendChild(lb);
           }
-          item.appendChild(makeEditable("span", "", lk.value || "", "profile.links." + idx + ".value"));
+          const anchor = externalLink({ url: "url" in lk ? lk.url : lk.value, label: lk.value });
+          item.appendChild(anchor || makeEditable("span", "", lk.value || "", "profile.links." + idx + ".value"));
           contactRow.appendChild(item);
         });
         headerMain.appendChild(contactRow);
@@ -1684,7 +1786,6 @@
           document.getElementById("photo-input").click();
         });
         header.appendChild(photoBox);
-        sheet.appendChild(header);
 
         // 2. 顶部定位摘要卡（支持 summaryBox 字符串，也向后兼容旧版 summary 数组）
         var calloutEl = null;
@@ -1730,115 +1831,166 @@
           });
         }
 
-        sheet.appendChild(body);
-        scheduleMeasure();
+        const columns = template === "modern" ? [colSide, colMain] : [body];
+        layout = { header, body, columns: columns.map(node => ({
+          node,
+          blocks: Array.from(node.children, child => {
+            const section = child.dataset.sectionIndex == null ? null : state.sections[child.dataset.sectionIndex];
+            // Keep list markup on each page while moving the original editable rows.
+            const wrapper = child.querySelector(":scope > .bullet-list, :scope > .highlight-rows");
+            const cards = !section ? [] : wrapper
+              ? Array.from(wrapper.children) : Array.from(child.children).slice(1);
+            return { node: child, section, cards, wrapper, head: child.firstElementChild };
+          })
+        })) };
+        measurePages();
       }
 
       // ==================== 智能防跨页换页引擎 + A4 分页标尺测算 ====================
-      function clearPagePushes(sheet) {
-        var pushed = sheet.querySelectorAll("[data-page-pushed]");
-        for (var i = 0; i < pushed.length; i++) {
-          pushed[i].removeAttribute("data-page-pushed");
-          pushed[i].style.marginTop = "";
-        }
+      // Keep live editable nodes separate from disposable page furniture.
+      var layout;
+
+      function continuationTitle(section, itemIndex) {
+        return itemIndex > 0
+          ? (section.title || "自定义模块") + "（续）" : "";
       }
 
-      // 将横跨分页线的模块标题/短模块/单条经历自动整体顺延到下一页顶部（预览与打印同步）
-      function applySmartPageBreaks(sheet, printablePagePx, padTopPx) {
-        clearPagePushes(sheet);
-        if (sheet.getAttribute("data-template") === "modern") {
-          return;
+      function pageLabel(index, count) {
+        return [index, count].map(n => String(n).padStart(2, "0")).join(" / ");
+      }
+
+      function pageBar(className, left, right) {
+        const bar = document.createElement("div");
+        bar.className = className;
+        for (const text of [left, right]) {
+          const span = document.createElement("span");
+          span.textContent = text;
+          bar.appendChild(span);
+        }
+        return bar;
+      }
+
+      function moveNode(parent, node) {
+        // Atomic moves preserve focus, selection and IME composition in Chromium.
+        if (parent.moveBefore && node.isConnected) parent.moveBefore(node, null);
+        else parent.appendChild(node);
+      }
+
+      function paginate(sheet, multi) {
+        const oldPages = Array.from(sheet.children);
+        const pages = [];
+        const profile = state.profile || {};
+        const role = String(profile.targetRole || "").trim().replace(/^求职方向\s*[:：]\s*/, "").replace(/\s+/g, " ").split(/[（(]| \/ /)[0].trim();
+        const identity = [profile.name, role].filter(Boolean);
+        const contacts = (Array.isArray(profile.contacts) ? profile.contacts : [])
+          .map(c => c && c.value).filter(Boolean).slice(0, 2).join(" · ");
+
+        function getPage(index) {
+          if (pages[index]) return pages[index];
+          const page = document.createElement("div");
+          page.className = "resume-page";
+          sheet.appendChild(page);
+          if (index === 0) moveNode(page, layout.header);
+          else page.appendChild(pageBar("page-header", identity.join(" / "), contacts));
+          const body = layout.body.cloneNode(false);
+          page.appendChild(body);
+          const columns = layout.columns.map(col => {
+            if (col.node === layout.body) return body;
+            const column = col.node.cloneNode(false);
+            body.appendChild(column);
+            return column;
+          });
+          const footer = pageBar("page-footer", identity.join(" · "), "");
+          if (multi) page.appendChild(footer);
+          const rect = page.getBoundingClientRect();
+          const top = parseFloat(getComputedStyle(page).paddingTop);
+          const limit = multi ? footer.getBoundingClientRect().top - rect.top - 10
+            : rect.height - parseFloat(getComputedStyle(page).paddingBottom);
+          return pages[index] = { page, body, columns, footer, top, limit };
         }
 
-        var sheetTop = sheet.getBoundingClientRect().top;
-        var safeGapPx = 4;
-
-        function pushIfCrosses(el, blockBottom) {
-          var rect = el.getBoundingClientRect();
-          var topInContent = rect.top - sheetTop - padTopPx;
-          var bottomInContent = (blockBottom != null ? blockBottom : rect.bottom) - sheetTop - padTopPx;
-          var height = bottomInContent - topInContent;
-          if (height <= 0 || height > printablePagePx * 0.92) return false;
-
-          var startPage = Math.floor(Math.max(0, topInContent) / printablePagePx);
-          var pageBottom = (startPage + 1) * printablePagePx;
-          if (bottomInContent > pageBottom - safeGapPx) {
-            var delta = Math.ceil(pageBottom - topInContent) + 12;
-            var baseMargin = parseFloat(window.getComputedStyle(el).marginTop) || 0;
-            el.setAttribute("data-page-pushed", "true");
-            el.style.marginTop = (baseMargin + delta) + "px";
-            return true;
+        layout.columns.forEach((col, columnIndex) => {
+          let index = 0;
+          let current = getPage(index);
+          let column = current.columns[columnIndex];
+          function nextPage() {
+            current = getPage(++index);
+            column = current.columns[columnIndex];
           }
-          return false;
-        }
-
-        var sections = sheet.querySelectorAll(".resume-section");
-        for (var s = 0; s < sections.length; s++) {
-          var sec = sections[s];
-          var secRect = sec.getBoundingClientRect();
-          // 较短模块（如专业技能、核心优势、教育背景）若横跨分页线，整体切到下一页
-          if (secRect.height <= printablePagePx * 0.45) {
-            if (pushIfCrosses(sec, secRect.bottom)) {
+          function overflows() {
+            // Measure this column independently, including the sidebar padding.
+            const bottom = column.getBoundingClientRect().bottom - current.page.getBoundingClientRect().top;
+            return bottom > current.limit - 1;
+          }
+          for (const block of col.blocks) {
+            const { node, cards, section, wrapper } = block;
+            if (!cards.length) {
+              moveNode(column, node);
+              if (multi && overflows() && (index === 0 || node.previousElementSibling)) {
+                nextPage();
+                moveNode(column, node);
+              }
               continue;
             }
+            let fragment = node.cloneNode(false);
+            column.appendChild(fragment);
+            moveNode(fragment, block.head);
+            let target = wrapper ? fragment.appendChild(wrapper.cloneNode(false)) : fragment;
+            cards.forEach((card, i) => {
+              moveNode(target, card);
+              if (!multi || !overflows()) return;
+              if (!i && index && !fragment.previousElementSibling) return;
+              nextPage();
+              if (!i) {
+                moveNode(column, fragment);
+                return;
+              }
+              fragment = node.cloneNode(false);
+              const head = block.head.cloneNode(true);
+              head.classList.add("continuation-head");
+              head.querySelector(".section-title").textContent = continuationTitle(section, i);
+              head.querySelectorAll("[data-bind]").forEach(el => {
+                el.removeAttribute("data-bind");
+                el.removeAttribute("contenteditable");
+              });
+              fragment.appendChild(head);
+              column.appendChild(fragment);
+              target = wrapper ? fragment.appendChild(wrapper.cloneNode(false)) : fragment;
+              moveNode(target, card);
+            });
           }
-
-          // 较长模块：先保证“模块标题 + 第一条内容”绝不拆页
-          var head = sec.querySelector(".section-head");
-          var firstBlock = sec.querySelector(".entry-card, .skill-group, .highlight-row, li");
-          if (head && firstBlock) {
-            var combinedBottom = firstBlock.getBoundingClientRect().bottom;
-            if (pushIfCrosses(sec, combinedBottom)) {
-              continue;
-            }
-          }
-
-          // 逐条检查模块内每个条目，避免单条经历/技能行/优势行被分页线腰斩
-          var blocks = sec.querySelectorAll(".entry-card, .skill-group, .highlight-row");
-          for (var b = 0; b < blocks.length; b++) {
-            pushIfCrosses(blocks[b], null);
-          }
-        }
+        });
+        oldPages.forEach(page => page.remove());
+        const fills = pages.map(({ page, body, footer, top, limit }, i) => {
+          if (multi) footer.lastChild.textContent = pageLabel(i + 1, pages.length);
+          return (body.getBoundingClientRect().bottom - page.getBoundingClientRect().top - top) / (limit - top - 1);
+        });
+        return { pages: pages.length, fills, ratio: pages.length - 1 + fills[fills.length - 1] };
       }
 
       function measurePages() {
-        var sheet = document.getElementById("resume-sheet");
-        var guides = document.getElementById("page-guides");
-        var statusEl = document.getElementById("page-status");
-        if (!sheet || !guides || !statusEl) return { pages: 1, ratio: 1 };
-
-        var prevMin = sheet.style.minHeight;
-        sheet.style.minHeight = "0px";
-        var style = window.getComputedStyle(sheet);
-        var padTopPx = parseFloat(style.paddingTop) || 0;
-        var padBottomPx = parseFloat(style.paddingBottom) || 0;
-        var printablePagePx = PRINT_CONTENT_HEIGHT_MM * MM_TO_PX;
-
-        applySmartPageBreaks(sheet, printablePagePx, padTopPx);
-
-        var contentHeightPx = Math.max(0, sheet.scrollHeight - padTopPx - padBottomPx);
-        sheet.style.minHeight = prevMin;
-
-        var ratio = contentHeightPx / printablePagePx;
-        var pageCount = Math.max(1, Math.ceil(ratio - 0.01));
-
-        sheet.style.minHeight = (pageCount * PRINT_CONTENT_HEIGHT_MM + PRINT_MARGIN_Y_MM * 2) + "mm";
-
-        guides.innerHTML = "";
-        for (var p = 1; p < pageCount; p++) {
-          var line = document.createElement("div");
+        const sheet = document.getElementById("resume-sheet");
+        const guides = document.getElementById("page-guides");
+        const statusEl = document.getElementById("page-status");
+        let result = paginate(sheet, false);
+        if (result.ratio > 1) {
+          result = paginate(sheet, true);
+          if (result.pages === 1) result = paginate(sheet, false);
+        }
+        const { pages: pageCount, ratio } = result;
+        guides.replaceChildren();
+        for (let p = 1; p < pageCount; p++) {
+          const line = document.createElement("div");
           line.className = "page-break-line";
-          line.style.top = (padTopPx + p * printablePagePx) + "px";
-          var tag = document.createElement("span");
-          tag.className = "page-break-tag";
-          tag.textContent = "打印分页线：第 " + p + " 页结束 / 第 " + (p + 1) + " 页开始";
-          line.appendChild(tag);
+          line.style.top = p * 297 + "mm";
           guides.appendChild(line);
         }
-
         var fillPct = Math.round(ratio * 100);
         statusEl.classList.remove("good", "warn");
-        if (ratio <= 1.0 && ratio >= 0.80) {
+        if (result.fills.some(fill => fill > 1)) {
+          statusEl.classList.add("warn");
+          statusEl.textContent = "存在超出单页可用高度的内容，请精简或拆分超长条目";
+        } else if (ratio <= 1.0 && ratio >= 0.80) {
           statusEl.classList.add("good");
           statusEl.textContent = "当前 1 页 · 填充率 " + fillPct + "%（匀称）";
         } else if (ratio < 0.80) {
@@ -1847,7 +1999,7 @@
         } else if (ratio <= 1.15) {
           statusEl.classList.add("warn");
           statusEl.textContent = "当前约 " + ratio.toFixed(2) + " 页（略超 1 页，建议一键匀称）";
-        } else if (ratio >= 1.65 && ratio <= 2.0) {
+        } else if (ratio >= 1.78 && ratio <= 1.96) {
           statusEl.classList.add("good");
           statusEl.textContent = "当前 2 页 · 总占比 " + ratio.toFixed(2) + " 页（均衡）";
         } else {
@@ -1855,7 +2007,7 @@
           statusEl.textContent = "当前 " + pageCount + " 页 · 总占比 " + ratio.toFixed(2) + " 页";
         }
 
-        return { pages: pageCount, ratio: ratio };
+        return result;
       }
 
       function scheduleMeasure() {
@@ -1878,56 +2030,21 @@
       }
 
       function autoFitLayout() {
-        var base = applyDensityValue(45);
-        var targetRatio = base.ratio;
-
-        if (targetRatio >= 0.72 && targetRatio <= 1.18) {
-          var bestD = null;
-          var bestScore = 999;
-          for (var d = 0; d <= 100; d += 4) {
-            var res = applyDensityValue(d);
-            if (res.ratio <= 0.99) {
-              var score = Math.abs(0.95 - res.ratio);
-              if (score < bestScore) {
-                bestScore = score;
-                bestD = d;
-              }
-            }
-          }
-          if (bestD !== null) {
-            var final1 = applyDensityValue(bestD);
-            persistLocal();
-            showToast("已自动匀称排布为 1 页（填充率 " + Math.round(final1.ratio * 100) + "%，正文 ≥13px）");
-          } else {
-            var minRes = applyDensityValue(0);
-            persistLocal();
-            showToast("在可读性底线内当前估算 " + minRes.ratio.toFixed(2) + " 页，建议精简少量文字或展开为 2 页");
-          }
-        } else if (targetRatio > 1.18) {
-          var bestD2 = null;
-          var bestScore2 = 999;
-          for (var d2 = 20; d2 <= 100; d2 += 4) {
-            var res2 = applyDensityValue(d2);
-            if (res2.ratio <= 1.98 && res2.ratio >= 1.45) {
-              var score2 = Math.abs(1.86 - res2.ratio);
-              if (score2 < bestScore2) {
-                bestScore2 = score2;
-                bestD2 = d2;
-              }
-            }
-          }
-          var final2 = applyDensityValue(bestD2 !== null ? bestD2 : 65);
-          persistLocal();
-          if (bestD2 !== null) {
-            showToast("内容较丰富，已均衡排布为 2 页（总占比 " + final2.ratio.toFixed(2) + " 页）");
-          } else {
-            showToast("已自动调整至推荐松紧度，当前估算 " + final2.ratio.toFixed(2) + " 页");
-          }
-        } else {
-          var finalLow = applyDensityValue(88);
-          persistLocal();
-          showToast("已适度舒展版面（填充率 " + Math.round(finalLow.ratio * 100) + "%），建议补充项目量化成果");
+        let best = Infinity, density = 0;
+        function consider(d) {
+          const { pages, ratio, fills } = applyDensityValue(d);
+          let score = pages === 1 ? Math.abs(.95 - ratio)
+            : pages === 2 ? 1 + Math.abs(1.87 - ratio) + .25 * Math.abs(fills[0] - fills[1])
+            : pages + Math.abs(.9 - fills[pages - 1]);
+          if (fills.some(fill => fill > 1)) score += 100;
+          if (score < best) { best = score; density = d; }
         }
+        for (let d = 0; d <= 100; d += 10) consider(d);
+        const center = density;
+        for (let d = Math.max(0, center - 8); d <= Math.min(100, center + 8); d += 2) consider(d);
+        const final = applyDensityValue(density);
+        persistLocal();
+        showToast("已调整为 " + final.pages + " 页 · 总占比 " + final.ratio.toFixed(2) + " 页");
       }
 
       async function exportUpdatedHtml() {
@@ -2063,6 +2180,8 @@
         window.print();
       });
 
+      window.addEventListener("beforeprint", measurePages);
+      document.fonts.ready.then(scheduleMeasure);
       window.addEventListener("resize", scheduleMeasure);
       renderAll();
     })();

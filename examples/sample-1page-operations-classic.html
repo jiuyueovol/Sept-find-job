@@ -231,7 +231,7 @@
       min-height: 297mm;
       background: var(--paper-bg);
       box-shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
-      padding: var(--page-pad-y) var(--page-pad-x);
+      padding: 0;
       font-size: var(--resume-font-size);
       line-height: var(--resume-line-height);
       color: var(--ink);
@@ -776,9 +776,69 @@
     }
 
     /* ==================== 严格 A4 打印规则 ==================== */
+    .external-link {
+      color: var(--accent);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+    }
+    .entry-title-group .external-link { font-size: .9em; }
+    .sheet[data-template="executive"] .contact-row .external-link { color: white; }
+    .entry-card { position: relative; }
+    .bullet-actions, .item-add-btn {
+      position: absolute;
+      right: -21px;
+      top: 0;
+      z-index: 1;
+    }
+    .item-add-btn { top: auto; bottom: -8px; right: 0; }
+    .item-add-btn, .bullet-actions { pointer-events: none; }
+    .entry-card:hover .item-add-btn, li:hover > .bullet-actions { pointer-events: auto; }
+    .resume-page {
+      position: relative;
+      height: 297mm;
+      padding: var(--page-pad-y) var(--page-pad-x);
+      display: flow-root;
+    }
+    .resume-page + .resume-page { break-before: page; }
+    .resume-page .resume-section { display: flow-root; }
+    .col-sidebar:empty { visibility: hidden; }
+    .page-header, .page-footer {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: center;
+      font-size: 11.5px;
+      line-height: 18px;
+      color: var(--ink-muted);
+    }
+    .page-header span, .page-footer span {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .page-header span:first-child, .page-footer span:last-child {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .page-footer span:last-child { flex: none; letter-spacing: 1px; }
+    .page-header {
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      margin-bottom: 12px;
+    }
+    .page-footer {
+      position: absolute;
+      bottom: var(--page-pad-y);
+      left: var(--page-pad-x);
+      right: var(--page-pad-x);
+      border-top: 1px solid var(--border);
+      padding-top: 6px;
+    }
     @page {
       size: A4 portrait;
-      margin: 11mm 13mm;
+      margin: 0;
     }
 
     @media print {
@@ -807,12 +867,12 @@
       }
 
       .sheet-stage {
-        width: auto !important;
+        width: 210mm !important;
         margin: 0 !important;
       }
 
       .sheet {
-        width: auto !important;
+        width: 210mm !important;
         min-height: auto !important;
         padding: 0 !important;
         margin: 0 !important;
@@ -828,7 +888,6 @@
       .placeholder-token {
         background: transparent !important;
         color: inherit !important;
-        padding: 0 !important;
       }
 
       .section-head {
@@ -843,11 +902,6 @@
         page-break-inside: avoid !important;
       }
 
-      [data-page-pushed="true"] {
-        margin-top: 0 !important;
-        break-before: page !important;
-        page-break-before: always !important;
-      }
     }
   </style>
 </head>
@@ -1037,8 +1091,7 @@
         "**可复用的运营资产** 擅长将有效打法沉淀为分层触发规则与标准化 SOP，方便团队横向复制。"
       ]
     }
-  ],
-  "summary": []
+  ]
 }
   </script>
 
@@ -1051,10 +1104,6 @@
       var MAX_FONT_PX = 14.8;
       var MIN_LINE_HEIGHT = 1.45;
       var MAX_LINE_HEIGHT = 1.72;
-      var A4_HEIGHT_MM = 297;
-      var PRINT_MARGIN_Y_MM = 11;
-      var PRINT_CONTENT_HEIGHT_MM = A4_HEIGHT_MM - PRINT_MARGIN_Y_MM * 2; // 275mm
-      var MM_TO_PX = 96 / 25.4;
       var ALLOWED_TEMPLATES = { classic: true, executive: true, modern: true };
       var MAX_PHOTO_FILE_BYTES = 3 * 1024 * 1024;
       var FORBIDDEN_PATH_KEYS = { __proto__: true, constructor: true, prototype: true };
@@ -1108,7 +1157,7 @@
           var saved = localStorage.getItem(storageKey);
           if (saved) {
             var parsed = JSON.parse(saved);
-            if (parsed && parsed.baseHash === baseHash && parsed.data && parsed.data.profile && Array.isArray(parsed.data.sections)) {
+            if (parsed && parsed.baseHash === baseHash && parsed.data && parsed.data.profile && (parsed.data.sections === undefined || Array.isArray(parsed.data.sections))) {
               return parsed.data;
             }
           }
@@ -1311,6 +1360,37 @@
         return el;
       }
 
+      function normalizeSafeUrl(value) {
+        if (typeof value !== "string" || /[\s\x00-\x1f\x7f-\x9f\\]/.test(value)) return "";
+        const match = /^(?:https?:\/\/)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(?::([0-9]{1,5}))?(?:[/?#].*)?$/i.exec(value);
+        if (!match || Number(match[1] || 0) > 65535) return "";
+        return /^https?:\/\//i.test(value) ? value : "https://" + value;
+      }
+
+      function isSafeExternalUrl(value) {
+        return !!normalizeSafeUrl(value);
+      }
+
+      function timelineLinks(item) {
+        if (Array.isArray(item.links) && item.links.length) return item.links;
+        if (item.link) return [item.link];
+        return item.url ? [{ url: item.url, label: item.linkLabel }] : [];
+      }
+
+      function externalLink(link) {
+        const url = typeof link === "string" ? link : link && link.url;
+        if (!isSafeExternalUrl(url)) return null;
+        const a = document.createElement("a");
+        a.className = "external-link";
+        a.href = normalizeSafeUrl(url);
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.contentEditable = "false";
+        const short = url.replace(/^https?:\/\//i, "").replace(/[?#].*$/, "").replace(/\/$/, "");
+        a.textContent = (link.label || short) + " ↗";
+        return a;
+      }
+
       function buildSectionHead(section, secIdx) {
         var head = document.createElement("div");
         head.className = "section-head";
@@ -1324,6 +1404,7 @@
       function renderSection(section, secIdx, template) {
         var secEl = document.createElement("section");
         secEl.className = "resume-section";
+        secEl.dataset.sectionIndex = secIdx;
         secEl.dataset.sectionId = section.id || ("sec-" + secIdx);
         secEl.appendChild(buildSectionHead(section, secIdx));
 
@@ -1343,6 +1424,10 @@
             if (item.role) {
               left.appendChild(makeEditable("span", "entry-role-inline", item.role, "sections." + secIdx + ".items." + itemIdx + ".role"));
             }
+            timelineLinks(item).forEach(link => {
+              const anchor = externalLink(link);
+              if (anchor) left.appendChild(anchor);
+            });
             head.appendChild(left);
 
             if (item.period || item.location) {
@@ -1562,7 +1647,8 @@
             lb.textContent = lk.label + "：";
             item.appendChild(lb);
           }
-          item.appendChild(makeEditable("span", "", lk.value || "", "profile.links." + idx + ".value"));
+          const anchor = externalLink({ url: "url" in lk ? lk.url : lk.value, label: lk.value });
+          item.appendChild(anchor || makeEditable("span", "", lk.value || "", "profile.links." + idx + ".value"));
           contactRow.appendChild(item);
         });
         headerMain.appendChild(contactRow);
@@ -1585,7 +1671,6 @@
           document.getElementById("photo-input").click();
         });
         header.appendChild(photoBox);
-        sheet.appendChild(header);
 
         // 2. 顶部定位摘要卡（支持 summaryBox 字符串，也向后兼容旧版 summary 数组）
         var calloutEl = null;
@@ -1631,115 +1716,166 @@
           });
         }
 
-        sheet.appendChild(body);
-        scheduleMeasure();
+        const columns = template === "modern" ? [colSide, colMain] : [body];
+        layout = { header, body, columns: columns.map(node => ({
+          node,
+          blocks: Array.from(node.children, child => {
+            const section = child.dataset.sectionIndex == null ? null : state.sections[child.dataset.sectionIndex];
+            // Keep list markup on each page while moving the original editable rows.
+            const wrapper = child.querySelector(":scope > .bullet-list, :scope > .highlight-rows");
+            const cards = !section ? [] : wrapper
+              ? Array.from(wrapper.children) : Array.from(child.children).slice(1);
+            return { node: child, section, cards, wrapper, head: child.firstElementChild };
+          })
+        })) };
+        measurePages();
       }
 
       // ==================== 智能防跨页换页引擎 + A4 分页标尺测算 ====================
-      function clearPagePushes(sheet) {
-        var pushed = sheet.querySelectorAll("[data-page-pushed]");
-        for (var i = 0; i < pushed.length; i++) {
-          pushed[i].removeAttribute("data-page-pushed");
-          pushed[i].style.marginTop = "";
-        }
+      // Keep live editable nodes separate from disposable page furniture.
+      var layout;
+
+      function continuationTitle(section, itemIndex) {
+        return itemIndex > 0
+          ? (section.title || "自定义模块") + "（续）" : "";
       }
 
-      // 将横跨分页线的模块标题/短模块/单条经历自动整体顺延到下一页顶部（预览与打印同步）
-      function applySmartPageBreaks(sheet, printablePagePx, padTopPx) {
-        clearPagePushes(sheet);
-        if (sheet.getAttribute("data-template") === "modern") {
-          return;
+      function pageLabel(index, count) {
+        return [index, count].map(n => String(n).padStart(2, "0")).join(" / ");
+      }
+
+      function pageBar(className, left, right) {
+        const bar = document.createElement("div");
+        bar.className = className;
+        for (const text of [left, right]) {
+          const span = document.createElement("span");
+          span.textContent = text;
+          bar.appendChild(span);
+        }
+        return bar;
+      }
+
+      function moveNode(parent, node) {
+        // Atomic moves preserve focus, selection and IME composition in Chromium.
+        if (parent.moveBefore && node.isConnected) parent.moveBefore(node, null);
+        else parent.appendChild(node);
+      }
+
+      function paginate(sheet, multi) {
+        const oldPages = Array.from(sheet.children);
+        const pages = [];
+        const profile = state.profile || {};
+        const role = String(profile.targetRole || "").trim().replace(/^求职方向\s*[:：]\s*/, "").replace(/\s+/g, " ").split(/[（(]| \/ /)[0].trim();
+        const identity = [profile.name, role].filter(Boolean);
+        const contacts = (Array.isArray(profile.contacts) ? profile.contacts : [])
+          .map(c => c && c.value).filter(Boolean).slice(0, 2).join(" · ");
+
+        function getPage(index) {
+          if (pages[index]) return pages[index];
+          const page = document.createElement("div");
+          page.className = "resume-page";
+          sheet.appendChild(page);
+          if (index === 0) moveNode(page, layout.header);
+          else page.appendChild(pageBar("page-header", identity.join(" / "), contacts));
+          const body = layout.body.cloneNode(false);
+          page.appendChild(body);
+          const columns = layout.columns.map(col => {
+            if (col.node === layout.body) return body;
+            const column = col.node.cloneNode(false);
+            body.appendChild(column);
+            return column;
+          });
+          const footer = pageBar("page-footer", identity.join(" · "), "");
+          if (multi) page.appendChild(footer);
+          const rect = page.getBoundingClientRect();
+          const top = parseFloat(getComputedStyle(page).paddingTop);
+          const limit = multi ? footer.getBoundingClientRect().top - rect.top - 10
+            : rect.height - parseFloat(getComputedStyle(page).paddingBottom);
+          return pages[index] = { page, body, columns, footer, top, limit };
         }
 
-        var sheetTop = sheet.getBoundingClientRect().top;
-        var safeGapPx = 4;
-
-        function pushIfCrosses(el, blockBottom) {
-          var rect = el.getBoundingClientRect();
-          var topInContent = rect.top - sheetTop - padTopPx;
-          var bottomInContent = (blockBottom != null ? blockBottom : rect.bottom) - sheetTop - padTopPx;
-          var height = bottomInContent - topInContent;
-          if (height <= 0 || height > printablePagePx * 0.92) return false;
-
-          var startPage = Math.floor(Math.max(0, topInContent) / printablePagePx);
-          var pageBottom = (startPage + 1) * printablePagePx;
-          if (bottomInContent > pageBottom - safeGapPx) {
-            var delta = Math.ceil(pageBottom - topInContent) + 12;
-            var baseMargin = parseFloat(window.getComputedStyle(el).marginTop) || 0;
-            el.setAttribute("data-page-pushed", "true");
-            el.style.marginTop = (baseMargin + delta) + "px";
-            return true;
+        layout.columns.forEach((col, columnIndex) => {
+          let index = 0;
+          let current = getPage(index);
+          let column = current.columns[columnIndex];
+          function nextPage() {
+            current = getPage(++index);
+            column = current.columns[columnIndex];
           }
-          return false;
-        }
-
-        var sections = sheet.querySelectorAll(".resume-section");
-        for (var s = 0; s < sections.length; s++) {
-          var sec = sections[s];
-          var secRect = sec.getBoundingClientRect();
-          // 较短模块（如专业技能、核心优势、教育背景）若横跨分页线，整体切到下一页
-          if (secRect.height <= printablePagePx * 0.45) {
-            if (pushIfCrosses(sec, secRect.bottom)) {
+          function overflows() {
+            // Measure this column independently, including the sidebar padding.
+            const bottom = column.getBoundingClientRect().bottom - current.page.getBoundingClientRect().top;
+            return bottom > current.limit - 1;
+          }
+          for (const block of col.blocks) {
+            const { node, cards, section, wrapper } = block;
+            if (!cards.length) {
+              moveNode(column, node);
+              if (multi && overflows() && (index === 0 || node.previousElementSibling)) {
+                nextPage();
+                moveNode(column, node);
+              }
               continue;
             }
+            let fragment = node.cloneNode(false);
+            column.appendChild(fragment);
+            moveNode(fragment, block.head);
+            let target = wrapper ? fragment.appendChild(wrapper.cloneNode(false)) : fragment;
+            cards.forEach((card, i) => {
+              moveNode(target, card);
+              if (!multi || !overflows()) return;
+              if (!i && index && !fragment.previousElementSibling) return;
+              nextPage();
+              if (!i) {
+                moveNode(column, fragment);
+                return;
+              }
+              fragment = node.cloneNode(false);
+              const head = block.head.cloneNode(true);
+              head.classList.add("continuation-head");
+              head.querySelector(".section-title").textContent = continuationTitle(section, i);
+              head.querySelectorAll("[data-bind]").forEach(el => {
+                el.removeAttribute("data-bind");
+                el.removeAttribute("contenteditable");
+              });
+              fragment.appendChild(head);
+              column.appendChild(fragment);
+              target = wrapper ? fragment.appendChild(wrapper.cloneNode(false)) : fragment;
+              moveNode(target, card);
+            });
           }
-
-          // 较长模块：先保证“模块标题 + 第一条内容”绝不拆页
-          var head = sec.querySelector(".section-head");
-          var firstBlock = sec.querySelector(".entry-card, .skill-group, .highlight-row, li");
-          if (head && firstBlock) {
-            var combinedBottom = firstBlock.getBoundingClientRect().bottom;
-            if (pushIfCrosses(sec, combinedBottom)) {
-              continue;
-            }
-          }
-
-          // 逐条检查模块内每个条目，避免单条经历/技能行/优势行被分页线腰斩
-          var blocks = sec.querySelectorAll(".entry-card, .skill-group, .highlight-row");
-          for (var b = 0; b < blocks.length; b++) {
-            pushIfCrosses(blocks[b], null);
-          }
-        }
+        });
+        oldPages.forEach(page => page.remove());
+        const fills = pages.map(({ page, body, footer, top, limit }, i) => {
+          if (multi) footer.lastChild.textContent = pageLabel(i + 1, pages.length);
+          return (body.getBoundingClientRect().bottom - page.getBoundingClientRect().top - top) / (limit - top - 1);
+        });
+        return { pages: pages.length, fills, ratio: pages.length - 1 + fills[fills.length - 1] };
       }
 
       function measurePages() {
-        var sheet = document.getElementById("resume-sheet");
-        var guides = document.getElementById("page-guides");
-        var statusEl = document.getElementById("page-status");
-        if (!sheet || !guides || !statusEl) return { pages: 1, ratio: 1 };
-
-        var prevMin = sheet.style.minHeight;
-        sheet.style.minHeight = "0px";
-        var style = window.getComputedStyle(sheet);
-        var padTopPx = parseFloat(style.paddingTop) || 0;
-        var padBottomPx = parseFloat(style.paddingBottom) || 0;
-        var printablePagePx = PRINT_CONTENT_HEIGHT_MM * MM_TO_PX;
-
-        applySmartPageBreaks(sheet, printablePagePx, padTopPx);
-
-        var contentHeightPx = Math.max(0, sheet.scrollHeight - padTopPx - padBottomPx);
-        sheet.style.minHeight = prevMin;
-
-        var ratio = contentHeightPx / printablePagePx;
-        var pageCount = Math.max(1, Math.ceil(ratio - 0.01));
-
-        sheet.style.minHeight = (pageCount * PRINT_CONTENT_HEIGHT_MM + PRINT_MARGIN_Y_MM * 2) + "mm";
-
-        guides.innerHTML = "";
-        for (var p = 1; p < pageCount; p++) {
-          var line = document.createElement("div");
+        const sheet = document.getElementById("resume-sheet");
+        const guides = document.getElementById("page-guides");
+        const statusEl = document.getElementById("page-status");
+        let result = paginate(sheet, false);
+        if (result.ratio > 1) {
+          result = paginate(sheet, true);
+          if (result.pages === 1) result = paginate(sheet, false);
+        }
+        const { pages: pageCount, ratio } = result;
+        guides.replaceChildren();
+        for (let p = 1; p < pageCount; p++) {
+          const line = document.createElement("div");
           line.className = "page-break-line";
-          line.style.top = (padTopPx + p * printablePagePx) + "px";
-          var tag = document.createElement("span");
-          tag.className = "page-break-tag";
-          tag.textContent = "打印分页线：第 " + p + " 页结束 / 第 " + (p + 1) + " 页开始";
-          line.appendChild(tag);
+          line.style.top = p * 297 + "mm";
           guides.appendChild(line);
         }
-
         var fillPct = Math.round(ratio * 100);
         statusEl.classList.remove("good", "warn");
-        if (ratio <= 1.0 && ratio >= 0.80) {
+        if (result.fills.some(fill => fill > 1)) {
+          statusEl.classList.add("warn");
+          statusEl.textContent = "存在超出单页可用高度的内容，请精简或拆分超长条目";
+        } else if (ratio <= 1.0 && ratio >= 0.80) {
           statusEl.classList.add("good");
           statusEl.textContent = "当前 1 页 · 填充率 " + fillPct + "%（匀称）";
         } else if (ratio < 0.80) {
@@ -1748,7 +1884,7 @@
         } else if (ratio <= 1.15) {
           statusEl.classList.add("warn");
           statusEl.textContent = "当前约 " + ratio.toFixed(2) + " 页（略超 1 页，建议一键匀称）";
-        } else if (ratio >= 1.65 && ratio <= 2.0) {
+        } else if (ratio >= 1.78 && ratio <= 1.96) {
           statusEl.classList.add("good");
           statusEl.textContent = "当前 2 页 · 总占比 " + ratio.toFixed(2) + " 页（均衡）";
         } else {
@@ -1756,7 +1892,7 @@
           statusEl.textContent = "当前 " + pageCount + " 页 · 总占比 " + ratio.toFixed(2) + " 页";
         }
 
-        return { pages: pageCount, ratio: ratio };
+        return result;
       }
 
       function scheduleMeasure() {
@@ -1779,56 +1915,21 @@
       }
 
       function autoFitLayout() {
-        var base = applyDensityValue(45);
-        var targetRatio = base.ratio;
-
-        if (targetRatio >= 0.72 && targetRatio <= 1.18) {
-          var bestD = null;
-          var bestScore = 999;
-          for (var d = 0; d <= 100; d += 4) {
-            var res = applyDensityValue(d);
-            if (res.ratio <= 0.99) {
-              var score = Math.abs(0.95 - res.ratio);
-              if (score < bestScore) {
-                bestScore = score;
-                bestD = d;
-              }
-            }
-          }
-          if (bestD !== null) {
-            var final1 = applyDensityValue(bestD);
-            persistLocal();
-            showToast("已自动匀称排布为 1 页（填充率 " + Math.round(final1.ratio * 100) + "%，正文 ≥13px）");
-          } else {
-            var minRes = applyDensityValue(0);
-            persistLocal();
-            showToast("在可读性底线内当前估算 " + minRes.ratio.toFixed(2) + " 页，建议精简少量文字或展开为 2 页");
-          }
-        } else if (targetRatio > 1.18) {
-          var bestD2 = null;
-          var bestScore2 = 999;
-          for (var d2 = 20; d2 <= 100; d2 += 4) {
-            var res2 = applyDensityValue(d2);
-            if (res2.ratio <= 1.98 && res2.ratio >= 1.45) {
-              var score2 = Math.abs(1.86 - res2.ratio);
-              if (score2 < bestScore2) {
-                bestScore2 = score2;
-                bestD2 = d2;
-              }
-            }
-          }
-          var final2 = applyDensityValue(bestD2 !== null ? bestD2 : 65);
-          persistLocal();
-          if (bestD2 !== null) {
-            showToast("内容较丰富，已均衡排布为 2 页（总占比 " + final2.ratio.toFixed(2) + " 页）");
-          } else {
-            showToast("已自动调整至推荐松紧度，当前估算 " + final2.ratio.toFixed(2) + " 页");
-          }
-        } else {
-          var finalLow = applyDensityValue(88);
-          persistLocal();
-          showToast("已适度舒展版面（填充率 " + Math.round(finalLow.ratio * 100) + "%），建议补充项目量化成果");
+        let best = Infinity, density = 0;
+        function consider(d) {
+          const { pages, ratio, fills } = applyDensityValue(d);
+          let score = pages === 1 ? Math.abs(.95 - ratio)
+            : pages === 2 ? 1 + Math.abs(1.87 - ratio) + .25 * Math.abs(fills[0] - fills[1])
+            : pages + Math.abs(.9 - fills[pages - 1]);
+          if (fills.some(fill => fill > 1)) score += 100;
+          if (score < best) { best = score; density = d; }
         }
+        for (let d = 0; d <= 100; d += 10) consider(d);
+        const center = density;
+        for (let d = Math.max(0, center - 8); d <= Math.min(100, center + 8); d += 2) consider(d);
+        const final = applyDensityValue(density);
+        persistLocal();
+        showToast("已调整为 " + final.pages + " 页 · 总占比 " + final.ratio.toFixed(2) + " 页");
       }
 
       async function exportUpdatedHtml() {
@@ -1964,6 +2065,8 @@
         window.print();
       });
 
+      window.addEventListener("beforeprint", measurePages);
+      document.fonts.ready.then(scheduleMeasure);
       window.addEventListener("resize", scheduleMeasure);
       renderAll();
     })();
